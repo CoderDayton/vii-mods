@@ -158,3 +158,9 @@ The plugin sandbox allows no `node:` modules and no npm packages. That is why `s
 - A caption is as good as the vision model: small models misname apps and miss small text in large screenshots.
 - A session whose transcript is gone keeps the shape it was read in: a text cut at 4,000 characters stays cut, and it gets no title.
 - Deleting the index file loses every session whose transcript is gone. Back it up if that history matters.
+
+## Install
+
+```
+claude plugin install lookback@vii-mods
+```

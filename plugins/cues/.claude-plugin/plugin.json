@@ -1,5 +1,6 @@
 {
   "name": "cues",
   "version": "0.1.1",
+  "author": { "name": "vii" },
   "description": "Sound for Claude Code on Linux: mechanical key sounds as you type, and a chime when you send a prompt, when the reply lands and when a turn fails."
 }

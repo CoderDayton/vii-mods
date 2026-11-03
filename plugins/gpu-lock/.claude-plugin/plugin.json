@@ -1,6 +1,7 @@
 {
   "name": "gpu-lock",
   "version": "0.1.1",
+  "author": { "name": "vii" },
   "description": "One CUDA job at a time, or shared up to a memory limit: locks the GPU across sessions, checks free memory first, and shows who runs and who waits.",
   "types": "./types/index.d.ts",
   "userConfig": {

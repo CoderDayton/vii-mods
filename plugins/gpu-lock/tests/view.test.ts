@@ -304,7 +304,7 @@ test('the pane titles each card chart with the card, and labels jobs for this se
       at: now - 5_000,
       gpus: [
         { usedMiB: 5589, totalMiB: 24564, jobs: { '20': 4096 } },
-        { usedMiB: 100, totalMiB: 8000, jobs: {} },
+        { usedMiB: 100, totalMiB: 8000, jobs: {} as Record<string, number> },
       ],
       jobs: { '20': { session: 's1', cmd: 'python a.py' } },
     },

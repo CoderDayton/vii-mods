@@ -72,9 +72,8 @@ In `/plugin`, or under `pluginConfigs` in your settings:
 - `src/diff.ts`: the word diff behind the marks and the change count.
 - `src/chord.ts`: finds your shortcut in `keybindings.json`.
 
-## Develop
+## Install
 
 ```
-claude plugin test <dir>
-claude plugin validate <dir>
+claude plugin install rescribe@vii-mods
 ```

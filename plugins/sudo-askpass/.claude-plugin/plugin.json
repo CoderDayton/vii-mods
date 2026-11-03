@@ -1,6 +1,7 @@
 {
   "name": "sudo-askpass",
   "version": "0.1.0",
+  "author": { "name": "vii" },
   "description": "Lets Claude run sudo commands: each one opens a password dialog on your screen that shows the command. Your password goes straight to sudo; Claude never sees it.",
   "userConfig": {
     "cache": {

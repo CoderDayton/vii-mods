@@ -90,3 +90,9 @@ All sessions in a project share one ledger file. The file is read on every turn,
 - A rule that runs out is gone. Say it again, or use `/rules add`, to bring it back.
 - A trigger can be too wide or too narrow. A wide one reminds or stops Claude on calls the rule is not about; a narrow one misses the same action done another way (`git commit` does not match a commit made through another tool). A rule added with `/rules add` has no trigger.
 - A rule with a trigger is not in the system prompt, so Claude does not know it while planning, only when it acts.
+
+## Install
+
+```
+claude plugin install correction-ledger@vii-mods
+```

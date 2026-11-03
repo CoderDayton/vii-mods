@@ -127,3 +127,9 @@ Any other word prints the usage line.
 - The boss is identified by its session id. A boss that starts a new session has a new id, so its old team stays with the old one.
 - Only the three roles exist.
 - The registry format belongs to Claude Code. If a session record lacks an id, a process id or a folder, it is skipped.
+
+## Install
+
+```
+claude plugin install fleet-board@vii-mods
+```

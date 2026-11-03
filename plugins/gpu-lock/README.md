@@ -138,3 +138,9 @@ Anything that takes the same lock waits behind, or is refused by, this mod.
 - With several cards, a job's reserved need counts against every card it may
   use.
 - `nvidia-smi` errors do not block a job; the lock still decides.
+
+## Install
+
+```
+claude plugin install gpu-lock@vii-mods
+```

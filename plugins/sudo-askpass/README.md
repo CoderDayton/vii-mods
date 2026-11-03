@@ -41,8 +41,8 @@ it reads the password from stdin.
 - `sudo` inside `bash -c '...'`, `xargs sudo` or `env sudo` is not rewritten
   and fails with "A terminal is required".
 
-## Tests
+## Install
 
 ```
-claude plugin test plugins/sudo-askpass
+claude plugin install sudo-askpass@vii-mods
 ```

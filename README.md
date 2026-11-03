@@ -31,6 +31,7 @@ Install whichever mods you want:
 /plugin install lookback@vii-mods
 /plugin install smart-comments@vii-mods
 /plugin install cues@vii-mods
+/plugin install sudo-askpass@vii-mods
 ```
 
 Each mod works alone. They need a Claude Code build with mods turned on; what else a mod needs is listed in its section. What changed in each mod, newest first, is in the [changelog](CHANGELOG.md).

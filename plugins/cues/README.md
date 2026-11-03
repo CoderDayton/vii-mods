@@ -76,3 +76,9 @@ PipeWire drops the start of a sound handed to a stream that ran dry, and a key c
 ## Credits
 
 The key recordings in `sounds/keys` are from [kbsim](https://github.com/tplai/kbsim) by Thomas Lai, under the MIT License in `sounds/keys/LICENSE`. They were converted to wav and trimmed of leading silence.
+
+## Install
+
+```
+claude plugin install cues@vii-mods
+```
