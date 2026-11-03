@@ -60,7 +60,8 @@ exit 0`
 // Runs under `sh -c`, never the user's shell, so globbing and word splitting are fixed.
 // Arguments: jobs dir, gate file, job file, job json without its closing brace, pid, need MiB,
 // cap percent, comma-separated devices, waiting dir, the caller's waiting file ('' if none).
-// Exit 0 and a written job file mean admitted; 1 means not. An admitted job leaves the line.
+// Exit 0 and a written job file mean admitted; 1 means not. The caller removes its waiting file:
+// Claude Code's delete check refuses an `sh -c` script that runs rm.
 // The gate makes the check and the write one step across sessions. A slot younger than the
 // ramp reserves its need, since its memory may not show in nvidia-smi yet.
 const ADMIT = `jobs=$1 gate=$2 job=$3 json=$4 pid=$5 need=$6 pct=$7 devs=$8
@@ -105,7 +106,6 @@ if [ -n "$smi" ]; then
       exit fit ? 0 : 1
     }' || exit 1
 fi
-[ -n "$q" ] && rm -f "$q"
 printf '%s,"pid":%s,"since":%s}\\n' "$json" "$pid" "$now" >"$job.tmp" && mv "$job.tmp" "$job"`
 
 const ownerJson = (spec: WrapSpec): string => {
@@ -126,7 +126,7 @@ const wrapExclusive = (command: string, spec: WrapSpec, json: string): string =>
           `printf '%s,"pid":%s,"since":%s}\\n' ${quote(json.slice(0, -1))} "$$" "$(date +%s)" >"$q";`,
           `end=$(($(date +%s) + ${wait})); got=1;`,
           `while [ "$(date +%s)" -lt "$end" ]; do sleep 1; if ${ahead('"${q##*/}"')} && flock -n ${FD}; then got=0; break; fi; done;`,
-          'rm -f "$q"; (exit $got); }',
+          'rm -f "${q:?}"; (exit $got); }',
         ].join(' ')
   return [
     `if ${acquire}; then`,
@@ -180,7 +180,7 @@ const wrapShared = (command: string, spec: WrapSpec, share: ShareSpec, json: str
       `sleep ${POLL_SECONDS}`,
       `if ${admit('"$q"')}; then admitted=1; break; fi`,
       'done',
-      'rm -f "$q"',
+      'rm -f "${q:?}"',
     )
   }
   lines.push(
@@ -190,10 +190,10 @@ const wrapShared = (command: string, spec: WrapSpec, share: ShareSpec, json: str
     command,
     `} ${FD}>&-`,
     's=$?',
-    'rm -f "$j"',
+    'rm -f "${j:?}"',
     '(exit $s)',
     'else',
-    '[ $admitted -eq 1 ] && rm -f "$j"',
+    '[ $admitted -eq 1 ] && rm -f "${j:?}"',
     wait > 0
       ? `printf '%s\\n' 'gpu-lock: another job took the GPU memory first, or it stayed over the limit for ${wait}s, so this command did not run.' >&2`
       : "printf '%s\\n' 'gpu-lock: another job took the GPU memory first, so this command did not run.' >&2",

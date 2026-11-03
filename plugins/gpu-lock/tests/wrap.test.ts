@@ -71,7 +71,7 @@ test('a queued exclusive job is listed in the waiting folder under a ticket, and
   const w = wrap('python train.py', spec({ waitSeconds: 30 }))
   expect(w.includes("q='/tmp/gpu-lock/waiting'/$(date +%s%N)-$$.json")).toBe(true)
   expect(w.includes('>"$q"')).toBe(true)
-  expect(w.includes('rm -f "$q"')).toBe(true)
+  expect(w.includes('rm -f "${q:?}"')).toBe(true)
   expect(w.includes('"${q##*/}"')).toBe(true)
 })
 
@@ -90,7 +90,7 @@ test('a shared job is admitted under the gate, then takes a shared lock on fd 9'
 
 test('a shared job keeps its exit status and removes its slot', () => {
   const w = wrap('python train.py', spec({ share }))
-  expect(w.includes('} 9>&-\ns=$?\nrm -f "$j"\n(exit $s)')).toBe(true)
+  expect(w.includes('} 9>&-\ns=$?\nrm -f "${j:?}"\n(exit $s)')).toBe(true)
   expect(w.includes('"$$-$t.json"') || w.includes("/jobs'/$$-$t.json") || w.includes("'/tmp/gpu-lock/jobs'/$$-$t.json")).toBe(true)
 })
 
@@ -102,8 +102,43 @@ test('a shared job waits for memory only when a wait is set, and lists itself wh
   expect(queued.includes('waiting for GPU memory (up to 30s)')).toBe(true)
   expect(queued.includes('sleep 2')).toBe(true)
   expect(queued.includes('>"$q"')).toBe(true)
-  expect(queued.includes('rm -f "$q"')).toBe(true)
+  expect(queued.includes('rm -f "${q:?}"')).toBe(true)
   expect(queued.includes('"$q"; then admitted=1')).toBe(true)
+})
+
+// The words of every `sh -c '<script>'` in a wrapper, unquoted.
+const inlineScripts = (w: string): string[] => {
+  const out: string[] = []
+  let at = w.indexOf("sh -c '")
+  while (at !== -1) {
+    let i = at + "sh -c '".length
+    let s = ''
+    for (;;) {
+      const end = w.indexOf("'", i)
+      s += w.slice(i, end)
+      if (w.startsWith("'\\''", end)) {
+        s += "'"
+        i = end + 4
+      } else {
+        i = end + 1
+        break
+      }
+    }
+    out.push(s)
+    at = w.indexOf("sh -c '", i)
+  }
+  return out
+}
+
+// Claude Code's delete check asks about an `sh -c` script that runs rm, and about rm on an unguarded variable.
+test('no sh -c script runs rm, and every rm guards its target, so the delete check can pass the wrapper', () => {
+  for (const extra of [{}, { waitSeconds: 30 }, { share }, { share, waitSeconds: 30 }]) {
+    const w = wrap('python train.py', spec(extra))
+    const scripts = inlineScripts(w)
+    expect(scripts.length > 0).toBe(true)
+    for (const s of scripts) expect(/\brm\b/.test(s)).toBe(false)
+    for (const r of w.match(/\brm\b[^\n;)]*/g) ?? []) expect(/^rm -f "\$\{[a-z]+:\?\}"\s*$/.test(r)).toBe(true)
+  }
 })
 
 test('a shared job passes the devices it names and clamps the cap', () => {
