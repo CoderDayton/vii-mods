@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { index } from '../../src/cli/commands/index'
@@ -181,6 +182,31 @@ test('doctor finds a missing model file however its flag is written', async () =
   await main(['doctor'], { env: { ...env(), LOOKBACK_CAPTION_SERVER: command }, stdout: t => out.push(t), stderr: () => {}, now: Date.now })
   const line = out.join('').split('\n').find(l => l.includes('image captions')) ?? ''
   expect(line).toContain('/no/such/model.gguf, /no/such/mmproj.gguf not found')
+})
+
+const writeSettings = (dir: string, options: Record<string, unknown>) => {
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ pluginConfigs: { 'lookback@vii-mods': { options } } }))
+}
+
+const captionLine = async (extra: Record<string, string>): Promise<string> => {
+  const out: string[] = []
+  await main(['doctor'], { env: { ...env(), ...extra }, stdout: t => out.push(t), stderr: () => {}, now: Date.now })
+  return out.join('').split('\n').find(l => l.includes('image captions')) ?? ''
+}
+
+test('doctor run by hand reads the plugin settings that the environment does not set', async () => {
+  writeSettings(join(tmp.path, '.claude'), { captionServer: `${process.execPath} -m /no/such/settings.gguf` })
+  expect(await captionLine({})).toContain('/no/such/settings.gguf not found')
+  expect(await captionLine({ LOOKBACK_CAPTION_SERVER: `${process.execPath} -m /no/such/env.gguf` })).toContain('/no/such/env.gguf not found')
+})
+
+test('doctor reads the settings under CLAUDE_CONFIG_DIR, and a broken settings file is passed over', async () => {
+  const dir = join(tmp.path, 'config')
+  writeSettings(dir, { captionServer: `${process.execPath} -m /no/such/dir.gguf` })
+  expect(await captionLine({ CLAUDE_CONFIG_DIR: dir })).toContain('/no/such/dir.gguf not found')
+  writeFileSync(join(dir, 'settings.json'), '{ not json')
+  expect(await captionLine({ CLAUDE_CONFIG_DIR: dir })).toContain('off;')
 })
 
 test('index --wait gives up on a run that holds the index too long, and says it is still going', async () => {

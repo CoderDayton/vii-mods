@@ -1,4 +1,5 @@
 import { configFrom } from '../runtime/config'
+import { withPluginSettings } from '../runtime/settings'
 import { blame } from './commands/blame'
 import { doctor } from './commands/doctor'
 import { files } from './commands/files'
@@ -31,7 +32,8 @@ export const main = async (argv: readonly string[], io: Io): Promise<ExitCode> =
   }
   try {
     if (!isCommand(name)) throw new UsageError(`unknown command "${name}"`)
-    return await COMMANDS[name]([...rest], io, configFrom(io.env))
+    // doctor checks the setup the mod runs with, also when run by hand.
+    return await COMMANDS[name]([...rest], io, configFrom(name === 'doctor' ? withPluginSettings(io.env) : io.env))
   } catch (error) {
     if (error instanceof UsageError || isParseError(error)) {
       io.stderr(`lookback: ${(error as Error).message}\n\n${USAGE}`)
