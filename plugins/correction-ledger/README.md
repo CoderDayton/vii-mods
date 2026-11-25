@@ -57,7 +57,11 @@ Only prompts you type are judged, and only they count a worked day. Scheduled ru
 
 Rules belong to the project: the root of the git repository the session runs in (for a worktree, the main working tree's root). A session started in a subfolder uses the same rules as one started at the root. Outside git, the folder Claude Code was started in is the project. Another project starts empty.
 
-All sessions in a project share one ledger file. The file is read on every turn, so a rule saved in one session reaches the others on their next prompt, with no restart. A write replaces the file only if it still holds what the writer read; otherwise the writer reads again and redoes its change. Two sessions saving at the same moment keep both rules.
+Your home folder is not a project: unrelated sessions start there, so nothing is saved there by itself. `/rules add` still works there.
+
+All sessions in a project share one ledger file. The file is read on every prompt, so a rule saved in one session reaches the others on their next prompt, with no restart.
+
+The system prompt keeps the rules a session started with, so a new rule never rewrites it and drops its prompt cache. When the rules change mid-session, the full new list is sent beside your next prompt, once. After a compaction, the system prompt takes the rules as they stand. A write replaces the file only if it still holds what the writer read; otherwise the writer reads again and redoes its change. Two sessions saving at the same moment keep both rules.
 
 ## Commands
 

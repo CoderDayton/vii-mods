@@ -10,7 +10,7 @@ import { readOptions } from '../src/options'
 import type { Config } from '../src/options'
 import { MAX_QUOTE, tick, touchRule } from '../src/rules'
 import type { Ledger, Lives, Rule } from '../src/rules'
-import { blockNote, remindNote, ruleSection } from '../src/section'
+import { blockNote, changedNote, remindNote, ruleSection } from '../src/section'
 import { oneLine } from '../src/text'
 import { fires, tokensOf } from '../src/trigger'
 import type { Use } from '../src/trigger'
@@ -65,6 +65,25 @@ const diskOf = async ($: Engine): Promise<Disk> => {
 // The project a session belongs to: its git repository's root (the main working tree's, for a worktree), so a
 // session started in a subfolder shares the repository's rules; outside git, the folder it started in.
 const projectOf = async ($: Engine): Promise<string> => (await $.session.repo())?.root ?? (await $.session.root())
+
+const rulesNow = async ($: Engine): Promise<string | null | undefined> => {
+  try {
+    return ruleSection((await readLedger(await diskOf($), await projectOf($))).rules)
+  } catch {
+    return undefined
+  }
+}
+
+const bare = (path: string): string => path.replace(/\/+$/, '')
+
+const isHome = async ($: Engine): Promise<boolean> => {
+  try {
+    const home = bare((await $.env.get('HOME')) ?? '')
+    return home !== '' && home === bare(await projectOf($))
+  } catch {
+    return false
+  }
+}
 
 const ioFrom = ($: Engine, config: Config, disk: () => Promise<Disk>, arm: (ledger: Ledger) => void): Io => ({
   disk,
@@ -182,6 +201,8 @@ export const register: Register = (on, options) => {
   // One runs when made again in that turn or the next; after that it is stopped afresh.
   const stopped = new Map<string, number>()
   let turn = 0
+  let sent: string | null | undefined
+  let told: string | null = null
 
   const arm = (ledger: Ledger): void => {
     armed = paused ? [] : ledger.rules.filter(r => r.when !== undefined)
@@ -190,6 +211,8 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     io = ioFrom($, config, () => diskOf($), arm)
+    sent = undefined
+    told = null
     try {
       await $.command.register({
         name: 'rules',
@@ -212,9 +235,10 @@ export const register: Register = (on, options) => {
       turn += 1
       for (const [key, at] of stopped) if (turn - at > 1) stopped.delete(key)
     }
-    if (io !== null && isUsers(e.origin) && !(await isPaused(await diskOf($)))) {
+    const off = io === null || (await isPaused(await diskOf($)))
+    if (io !== null && !off && isUsers(e.origin)) {
       const judging = io
-      if (mightCorrect(e.text)) {
+      if (mightCorrect(e.text) && !(await isHome($))) {
         const before = await lastTurn($)
         queue = queue
           .then(() => judge(judging, config, e.text, before))
@@ -222,8 +246,20 @@ export const register: Register = (on, options) => {
           .then(() => age(judging, config.lives))
       } else await age(judging, config.lives)
     }
-    return next(e)
+    const now = off || sent === undefined ? undefined : await rulesNow($)
+    let note: string | null = null
+    if (now !== undefined && now !== told) {
+      told = now
+      note = changedNote(now)
+    }
+    return next(note === null ? e : { ...e, context: [...(e.context ?? []), note] })
   }).catch((_$, e, next) => next(e))
+
+  on('session.compact', async (_$, e, next) => {
+    const out = await next(e)
+    if (out.skip === undefined && e.trigger !== 'precompute' && e.agentId === undefined) sent = undefined
+    return out
+  })
 
   // A rule fires when Claude makes the call it names. One that was never broken reminds Claude after the
   // call, once a turn. One that was broken stops the call once; the same call made again runs.
@@ -256,7 +292,6 @@ export const register: Register = (on, options) => {
     return { ...out, context: [...(out.context ?? []), remindNote(fresh)] }
   })
 
-  // Read from the file every turn: rules another session saved arrive without a restart.
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
     try {
@@ -268,8 +303,11 @@ export const register: Register = (on, options) => {
       }
       const ledger = await readLedger(disk, await projectOf($))
       arm(ledger)
-      const text = ruleSection(ledger.rules)
-      return text === null ? composed : { sections: [...composed.sections, { id: SECTION_ID, text, scope: 'session' }] }
+      if (sent === undefined) {
+        sent = ruleSection(ledger.rules)
+        told = sent
+      }
+      return sent === null ? composed : { sections: [...composed.sections, { id: SECTION_ID, text: sent, scope: 'session' }] }
     } catch {
       return composed
     }

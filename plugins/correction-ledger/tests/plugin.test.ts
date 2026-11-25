@@ -28,6 +28,7 @@ const world = (on: Parameters<typeof mock.clock>[0], reply: (prompt: string) => 
     commands: [] as string[],
     swaps: 0,
     hasRepo: true,
+    home: '/home/u',
     beforeSwap: () => undefined as void,
     last: 'I added a ProximityPrompt to the second cat.',
     uses: [] as { tool_use_id: string; tool: string; input: Record<string, unknown> }[],
@@ -41,6 +42,8 @@ const world = (on: Parameters<typeof mock.clock>[0], reply: (prompt: string) => 
   on('session.root', () => ({ value: `${cwd}/src` }))
   on('session.repo', () => ({ value: w.hasRepo ? { root: cwd, remote: null, internal: false, name: null } : null }) as never)
   on('session.id', () => ({ value: 'sess-1' }))
+  on('env.get', (_$, e) => ({ value: e.name === 'HOME' ? w.home : undefined }))
+  on('session.compact', (_$, e) => ({ messages: e.messages }) as never)
   on('session.messages', () => ({
     value: [
       { role: 'user', text: 'add the second cat', toolUses: [] },
@@ -91,7 +94,7 @@ const world = (on: Parameters<typeof mock.clock>[0], reply: (prompt: string) => 
     w.ran.push(String((e as { command?: string }).command ?? e.tool))
     return { result: 'ran' } as never
   })
-  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  on('prompt.submit', (_$, e) => ({ text: e.text, ...(e.context === undefined ? {} : { context: e.context }) }))
   on('prompt.compose', () => ({ sections: [] }))
   return w
 }
@@ -431,14 +434,63 @@ test('/rules off stops judging and sending, and /rules on brings it back', async
   expect(await hasSection($)).toBe(true)
 })
 
-test('a rule another session saved is sent on the next turn, with no restart', async ($, on) => {
+test('a rule another session saved reaches Claude beside the next prompt, with no restart', async ($, on) => {
   const w = world(on)
   await $.session.start(LIVE)
   expect(await hasSection($)).toBe(false)
   put(w, addRule(emptyLedger(), draft('rule from the other session'), 12))
-  const composed = await $.prompt.compose(COMPOSE)
-  expect(composed.sections[0]?.text).toContain('- rule from the other session')
+  const r = await submit($, 'add a login page')
+  expect(r.context?.join('\n')).toContain('- rule from the other session')
+  expect(await hasSection($)).toBe(false)
   expect(((await $.command.run(slash(''))) as { text: string }).text).toContain('rule from the other session')
+})
+
+test('a rule saved mid-session goes beside the next prompt once, and the system prompt stays as it was', async ($, on) => {
+  const w = world(on)
+  put(w, addRule(emptyLedger(), draft('rule from the start'), 12))
+  await $.session.start(LIVE)
+  const first = await $.prompt.compose(COMPOSE)
+  expect((await submit($, SAID)).context).toBeUndefined()
+  await settle(w)
+  expect(saved(w)?.rules.length).toBe(2)
+  expect(await $.prompt.compose(COMPOSE)).toEqual(first)
+  const r = await submit($, 'add a login page')
+  expect(r.context?.join('\n')).toContain(`- ${RULE}`)
+  expect(r.context?.join('\n')).toContain('- rule from the start')
+  expect((await submit($, 'add a logout page')).context).toBeUndefined()
+})
+
+test('rules removed mid-session are withdrawn beside the next prompt', async ($, on) => {
+  const w = world(on)
+  put(w, addRule(emptyLedger(), draft(RULE), 12))
+  await $.session.start(LIVE)
+  expect(await hasSection($)).toBe(true)
+  await $.command.run(slash('clear'))
+  const r = await submit($, 'add a login page')
+  expect(r.context?.join('\n')).toContain('None apply now.')
+  expect(await hasSection($)).toBe(true)
+})
+
+test('after compaction the system prompt carries the rules as they stand', async ($, on) => {
+  const w = world(on)
+  await $.session.start(LIVE)
+  expect(await hasSection($)).toBe(false)
+  put(w, addRule(emptyLedger(), draft('rule from the other session'), 12))
+  expect(await hasSection($)).toBe(false)
+  await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'summary', toolUses: [] }] })
+  expect(await hasSection($)).toBe(true)
+  expect((await submit($, 'add a login page')).context).toBeUndefined()
+})
+
+test('in the home folder nothing is saved by itself, and /rules add still works', async ($, on) => {
+  const w = world(on)
+  w.home = '/work/'
+  await $.session.start(LIVE)
+  await submit($, SAID)
+  await settle(w)
+  expect(w.requests.length).toBe(0)
+  expect(saved(w)).toBeUndefined()
+  expect(((await $.command.run(slash('add never use var'))) as { text: string }).text).toBe('Saved #1: never use var')
 })
 
 test('a save that races another session keeps both rules', async ($, on) => {

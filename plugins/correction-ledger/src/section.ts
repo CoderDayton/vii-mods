@@ -22,6 +22,11 @@ export const remindNote = (rules: readonly Rule[]): string => [REMIND, ...ranked
 // What Claude reads in place of a call a broken rule stopped.
 export const blockNote = (rules: readonly Rule[]): string => [BLOCK, ...ranked(rules).map(line), RETRY].join('\n')
 
+const CHANGED = 'The standing corrections changed during this session. This list replaces any in the system prompt:'
+const WITHDRAWN = 'The standing corrections in the system prompt were removed during this session. None apply now.'
+
+export const changedNote = (section: string | null): string => (section === null ? WITHDRAWN : `${CHANGED}\n${section}`)
+
 // The system prompt section for the rules sent every turn, or null when there are none. A rule with a
 // trigger is left out: it is sent when it fires.
 export const ruleSection = (rules: readonly Rule[]): string | null => {
