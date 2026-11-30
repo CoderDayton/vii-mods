@@ -155,13 +155,13 @@ test('a prompt that is not a correction never reaches the model', async ($, on) 
   expect(w.swaps).toBe(0)
 })
 
-test('a correction that only matters for the job in hand is saved as a task rule', async ($, on) => {
+test('a correction that only matters for the job in hand is not saved', async ($, on) => {
   const w = world(on, () => newRule(RULE, 'task'))
   await $.session.start(LIVE)
   await submit($, SAID)
   await settle(w)
-  expect(saved(w)?.rules).toMatchObject([{ id: 1, life: 'task' }])
-  expect(w.toasts).toEqual([`correction-ledger: saved rule #1 for this task: ${RULE} (/rules rm 1 to undo, /rules keep 1 to keep)`])
+  expect(saved(w)?.rules ?? []).toEqual([])
+  expect(w.toasts).toEqual([])
 })
 
 test('a task rule goes by itself after two days of work, and a toast says so', async ($, on) => {

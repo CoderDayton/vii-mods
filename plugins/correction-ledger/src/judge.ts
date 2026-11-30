@@ -27,13 +27,13 @@ Reply with one JSON object and nothing else:
 {"verdict":"none"} - a new task, a question, thanks or approval, a one-off fix to the last answer only, or feedback with no lasting constraint. Also "none": what the user wants built or changed next. A feature, a design choice, a look, a sound, a spec or a decision about the product is "none" however firmly it is worded ("no, I want a real unlock sound", "the maze needs rounded corners", "the seed stays in the case"). The assistant acts on those now: they are work, not rules.
 Also "none": a one-off. It fixes this answer, this file, this value or this moment: a name, a size, a number, a position, a missing item ("do that one too", "put it on the left", "for now", "after this", "I'll do that part myself"). The test: if the assistant would not repeat the mistake on a different file, step or day, the message is a one-off, however firmly it is worded.
 {"verdict":"new","lasts":"project","rule":"..."} - the user corrects how the assistant works: its process, its tools, what it may do without asking, its style of code or of replies, or a lasting fact about the project it got wrong. The rule would still apply to unrelated work in this project a month from now. Save it only when the message shows the point reaches past this moment: the user says always, never, every time, from now on or again, says they already told the assistant, or states a general way the assistant should work. A complaint about one thing the assistant just did, with none of that, is a one-off.
-{"verdict":"new","lasts":"task","rule":"..."} - the user corrects how the assistant is handling the job in hand, and the point stops mattering once that job is done ("stop the run after the first epoch", "that version number is upstream's, leave it"). It is a standing constraint the assistant must keep obeying through more steps of the job, not a fix to the last step. An order to stop, go ahead, skip or wait is an instruction, not a rule ("hold off on the lint run", "go ahead and delete that branch"): none.
+Also "none": a correction that only matters for the job in hand and stops mattering once that job is done ("stop the run after the first epoch", "that version number is upstream's, leave it"), and an order to stop, go ahead, skip or wait ("hold off on the lint run", "go ahead and delete that branch"). The assistant follows those now: they are instructions, not rules. Save only what the assistant must keep doing in later, unrelated work.
 {"verdict":"repeat","id":N} - the user repeats, or complains that the assistant broke, saved rule #N.
-{"verdict":"replace","id":N,"rule":"..."} - the message changes or contradicts saved rule #N.
+{"verdict":"replace","id":N,"lasts":"project","rule":"..."} - the message changes or contradicts saved rule #N, and the changed rule still applies to later, unrelated work.
 
 A "new" or "replace" verdict may add "when":{"tool":"...","words":["..."]} if the rule is about one action the assistant takes with a tool, and <assistant_tools> lists a call that did it. "tool" is that tool's name exactly. "words" are one to three whole words copied from that call that mark the action and nothing wider: ["git","commit"] for a rule about committing, never ["git"] alone. Leave "when" out if the rule is about style, about facts, or about more than one kind of action.
 
-A rule is one short imperative line, under 120 characters, in the user's own terms. Keep names, paths and identifiers exactly. Add nothing the user did not say. Prefer "repeat" over "new" when a saved rule already covers the message. When unsure whether a rule lasts for the project or the task, answer "task". When unsure whether the message is a correction at all, or only a one-off, answer "none".`
+A rule is one short imperative line, under 120 characters, in the user's own terms. Keep names, paths and identifiers exactly. Add nothing the user did not say. Prefer "repeat" over "new" when a saved rule already covers the message. When unsure whether a rule would still apply to later, unrelated work, answer "none". When unsure whether the message is a correction at all, or only a one-off, answer "none".`
 
 // Text that is data must not be able to close the tag it sits in. Cutting a tag out can join the text
 // around it into another one, so the cut is made again until none is left.
@@ -98,9 +98,6 @@ const checkRule = (value: unknown, said: string): Checked => {
   return { text: oneLine(text, MAX_RULE) }
 }
 
-// A rule that does not say it is for the project lasts for the task: the short life is the safe one.
-const spanOf = (value: unknown): Span => (value === 'project' ? 'project' : 'task')
-
 const wholeId = (value: unknown): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
 
@@ -117,8 +114,10 @@ export const parseVerdict = (reply: string, rules: readonly Rule[], said: string
   if (verdict === 'new' || verdict === 'replace') {
     const rule = checkRule(data['rule'], said)
     if ('reason' in rule) return none(rule.reason)
+    // Only rules for later, unrelated work are saved; anything not marked for the project is dropped.
+    if (data['lasts'] !== 'project') return none('the rule is only for the job in hand')
     const when = groundedTrigger(data['when'], uses)
-    const found = { text: rule.text, life: spanOf(data['lasts']), ...(when === null ? {} : { when }) }
+    const found = { text: rule.text, life: 'project' as const, ...(when === null ? {} : { when }) }
     return verdict === 'replace' && known ? { kind: 'replace', id, ...found } : { kind: 'new', ...found }
   }
   return none('no verdict in the reply')

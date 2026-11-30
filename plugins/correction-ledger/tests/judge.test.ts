@@ -18,18 +18,25 @@ test('the request shows the model the user message, the last answer and the save
 
 test('the model is told that a request for what to build is not a rule', () => {
   const { system } = buildJudgeRequest({ text: SAID, last: '', rules: [] })
-  expect(system).toContain('"lasts":"task"')
   expect(system).toContain('"lasts":"project"')
   expect(system).toContain('work, not rules')
 })
 
-test('the model is told that a one-off fix is not a rule, and a task rule is a standing constraint', () => {
+test('the model is told that a correction for the job in hand is not a rule', () => {
+  const { system } = buildJudgeRequest({ text: SAID, last: '', rules: [] })
+  expect(system).not.toContain('"lasts":"task"')
+  expect(system).toContain('only matters for the job in hand')
+  expect(system).toContain('must keep doing in later, unrelated work')
+  expect(system).toContain('would still apply to later, unrelated work, answer "none"')
+  expect(system).toContain('{"verdict":"replace","id":N,"lasts":"project","rule":"..."}')
+})
+
+test('the model is told that a one-off fix or an order is not a rule', () => {
   const { system } = buildJudgeRequest({ text: SAID, last: '', rules: [] })
   expect(system).toContain('a one-off')
   expect(system).toContain('would not repeat the mistake on a different file, step or day')
-  expect(system).toContain('standing constraint')
   expect(system).toContain('the point reaches past this moment')
-  expect(system).toContain('is an instruction, not a rule')
+  expect(system).toContain('they are instructions, not rules')
   expect(system).toContain('or only a one-off, answer "none"')
 })
 
@@ -98,16 +105,18 @@ test('a new rule is read from the reply', () => {
   expect(v).toEqual({ kind: 'new', text: '2nd cat: no ProximityPrompt. It loops its path.', life: 'project' })
 })
 
-test('a rule that does not say how long it lasts is a task rule', () => {
+test('a rule not marked to last for the project is not saved', () => {
   for (const lasts of [undefined, 'task', 'forever', 7]) {
-    const v = parseVerdict(JSON.stringify({ verdict: 'new', lasts, rule: 'Keep the second cat loop around.' }), [], SAID)
-    expect(v).toEqual({ kind: 'new', text: 'Keep the second cat loop around.', life: 'task' })
+    for (const verdict of ['new', 'replace']) {
+      const v = parseVerdict(JSON.stringify({ verdict, id: 1, lasts, rule: 'Keep the second cat loop around.' }), RULES, SAID)
+      expect(v).toEqual({ kind: 'none', reason: 'the rule is only for the job in hand' })
+    }
   }
 })
 
 test('the JSON may sit inside a fence or prose', () => {
-  const fenced = '```json\n{"verdict":"new","rule":"Keep the second cat loop around."}\n```'
-  expect(parseVerdict(fenced, [], SAID)).toEqual({ kind: 'new', text: 'Keep the second cat loop around.', life: 'task' })
+  const fenced = '```json\n{"verdict":"new","lasts":"project","rule":"Keep the second cat loop around."}\n```'
+  expect(parseVerdict(fenced, [], SAID)).toEqual({ kind: 'new', text: 'Keep the second cat loop around.', life: 'project' })
   expect(parseVerdict('Sure! {"verdict":"none"} done', [], SAID)).toEqual({ kind: 'none', reason: 'not a correction' })
 })
 
@@ -120,15 +129,15 @@ test('a repeat of a rule that is not saved is dropped', () => {
 })
 
 test('a replace names a saved rule, or becomes a new rule when the id is unknown', () => {
-  const ok = parseVerdict('{"verdict":"replace","id":1,"rule":"Imports may be renamed after the import."}', RULES, 'actually imports may be renamed now')
-  expect(ok).toEqual({ kind: 'replace', id: 1, text: 'Imports may be renamed after the import.', life: 'task' })
-  const unknown = parseVerdict('{"verdict":"replace","id":42,"rule":"Imports may be renamed now."}', RULES, 'actually imports may be renamed now')
-  expect(unknown).toEqual({ kind: 'new', text: 'Imports may be renamed now.', life: 'task' })
+  const ok = parseVerdict('{"verdict":"replace","id":1,"lasts":"project","rule":"Imports may be renamed after the import."}', RULES, 'actually imports may be renamed now')
+  expect(ok).toEqual({ kind: 'replace', id: 1, text: 'Imports may be renamed after the import.', life: 'project' })
+  const unknown = parseVerdict('{"verdict":"replace","id":42,"lasts":"project","rule":"Imports may be renamed now."}', RULES, 'actually imports may be renamed now')
+  expect(unknown).toEqual({ kind: 'new', text: 'Imports may be renamed now.', life: 'project' })
 })
 
 test('a rule is collapsed to one line and stripped of control characters', () => {
-  const v = parseVerdict('{"verdict":"new","rule":"Loop the\\n second cat\\u001b[31m around."}', [], SAID)
-  expect(v).toEqual({ kind: 'new', text: 'Loop the second cat[31m around.', life: 'task' })
+  const v = parseVerdict('{"verdict":"new","lasts":"project","rule":"Loop the\\n second cat\\u001b[31m around."}', [], SAID)
+  expect(v).toEqual({ kind: 'new', text: 'Loop the second cat[31m around.', life: 'project' })
 })
 
 test('a rule that is too short, too long or empty is dropped', () => {

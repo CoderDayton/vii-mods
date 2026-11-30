@@ -21,7 +21,7 @@ The model sorts each correction into one of three kinds:
 | Kind | Example | Saved |
 | --- | --- | --- |
 | Work | "No, I want a real unlock sound", "the maze needs rounded corners" | Not saved. It is a request for what to build, and Claude acts on it now. |
-| Task rule | "Stop the run after the first epoch" | For 2 worked days |
+| Task correction | "Stop the run after the first epoch" | Not saved. It only matters for the job in hand, and Claude follows it now. |
 | Project rule | "Show me the result before a long bake" | For 14 worked days |
 
 A worked day is a calendar day (UTC) on which you sent a prompt in the project. Days away do not count, so a project left for a month comes back with its rules.
@@ -30,7 +30,7 @@ A rule's life starts again each time you repeat it, and each strike makes it lon
 
 Two kinds of rule never run out: one you add with `/rules add`, and one you mark with `/rules keep <number>`. `/rules` shows what each rule has left. When the ledger is full, kept rules are the last to go.
 
-When the model is unsure between a task rule and a project rule, it picks the task rule. A rule saved from before lives were added counts as a project rule.
+Only what Claude must keep doing in later, unrelated work is saved. When the model is unsure whether a correction reaches that far, it saves nothing. Task rules saved by older versions run out after `taskDays`. A rule saved from before lives were added counts as a project rule.
 
 ## Rules that fire on a call
 
@@ -46,7 +46,7 @@ A rule that fires counts as used that day, so a rule in use does not run out. Th
 ## How it works
 
 1. A cheap filter looks at each prompt you type. Only short prompts with pushback wording ("no", "again", "I said", "instead", "shouldn't") go further.
-2. One model call (Haiku by default) sees the saved rules, Claude's last answer, the calls Claude just made and your message. It answers: not a correction, a new task rule, a new project rule, a repeat of rule N, or a change to rule N.
+2. One model call (Haiku by default) sees the saved rules, Claude's last answer, the calls Claude just made and your message. It answers: not a correction, a new project rule, a repeat of rule N, or a change to rule N.
 3. A rule has to share a word with what you wrote, so the model cannot invent one.
 4. The check runs after your prompt is sent. It never delays a turn, and any failure leaves the ledger as it was.
 5. A toast tells you what changed: `saved rule #1: … (/rules rm 1 to undo)`.
@@ -81,7 +81,7 @@ The system prompt keeps the rules a session started with, so a new rule never re
 | `model` | `haiku` | Model that judges prompts |
 | `maxRules` | `12` | Rules kept per project (3 to 30) |
 | `timeoutSeconds` | `15` | Wait for the model before dropping a check (5 to 60) |
-| `taskDays` | `2` | Worked days a task rule lasts (1 to 14) |
+| `taskDays` | `2` | Worked days a task rule saved by an older version lasts (1 to 14) |
 | `ruleDays` | `14` | Worked days a project rule lasts (3 to 90) |
 
 ## Limits
