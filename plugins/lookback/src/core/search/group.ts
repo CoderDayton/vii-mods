@@ -8,6 +8,8 @@ export type HitEntry = {
   kind: EntryKind
   text: string
   score: number
+  // Where the entry stands in its session, from 1: a read of the session at offset place - 1 starts with it.
+  place?: number
   // The turn the entry is in, by the id of the prompt that opened it: that prompt, the last thing Claude said
   // in the turn, and what the user typed next.
   turn?: number
@@ -39,6 +41,8 @@ export type GroupOptions = {
   terms?: readonly string[]
   // The ids of the entries that hold every word of the question. A session with one is never left out as weak.
   worded?: ReadonlySet<number>
+  // The ids of the entries whose meaning is close to the question's; these keep their session too.
+  close?: ReadonlySet<number>
   tuning?: Tuning
 }
 
@@ -86,7 +90,7 @@ export const groupBySession = (fused: readonly Ranked[], entries: readonly Store
     const fresh: SessionHit = { session: found.session, project: found.project, ts: found.ts, score: 0, entries: [] }
     if (found.parent !== undefined) fresh.parent = found.parent
     const hit = sessions.get(found.session) ?? fresh
-    if (options.worded?.has(id) === true) holdsWord.add(found.session)
+    if (options.worded?.has(id) === true || options.close?.has(id) === true) holdsWord.add(found.session)
     hit.entries.push({ id, kind: found.kind, text: found.text, score: weighted })
     if (weighted > hit.score) Object.assign(hit, { score: weighted, ts: found.ts })
     sessions.set(found.session, hit)
@@ -100,5 +104,5 @@ export const groupBySession = (fused: readonly Ranked[], entries: readonly Store
     }))
     .sort((a, b) => b.score - a.score)
   const least = (ranked[0]?.score ?? 0) * tuning.minShare
-  return ranked.filter(hit => hit.score >= least || holdsWord.has(hit.session)).slice(0, options.limit)
+  return ranked.filter(hit => hit.score >= least || holdsWord.has(hit.session) || names(options.terms ?? [], hit.project)).slice(0, options.limit)
 }

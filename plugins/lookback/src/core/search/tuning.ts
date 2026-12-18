@@ -12,7 +12,7 @@ export type Tuning = {
   kindWeight: Record<EntryKind, number>
   subAgentWeight: number
   // A session scoring under this share of the best one is left out, unless an entry of it holds every word
-  // of the question.
+  // of the question or is close to it in meaning, or the question names its project folder.
   minShare: number
   // What a session's score is multiplied by when the question names its project folder.
   projectBoost: number
@@ -27,10 +27,10 @@ export const DEFAULT_TUNING: Tuning = {
   meaningFloor: 0.5,
   kindWeight: { user: 1.15, error: 1.15, assistant: 1, summary: 0.95, thinking: 0.9, cmd: CODE_WEIGHT, edit: CODE_WEIGHT, call: 0.7, result: 0.6, image: 1 },
   subAgentWeight: 0.9,
-  minShare: 0.4,
+  minShare: 0.6,
   projectBoost: 1.3,
 }
 
 // For a question about the past. Its answer is something Claude said; a prompt that sounds like the question
-// is seldom one.
-export const ASKED_TUNING: Tuning = { ...DEFAULT_TUNING, kindWeight: { ...DEFAULT_TUNING.kindWeight, user: 0.4, assistant: 1.15 } }
+// is seldom one. Its topic words already filter it, so a prompt is ranked below the answers, not left out.
+export const ASKED_TUNING: Tuning = { ...DEFAULT_TUNING, minShare: 0.4, kindWeight: { ...DEFAULT_TUNING.kindWeight, user: 0.4, assistant: 1.15 } }

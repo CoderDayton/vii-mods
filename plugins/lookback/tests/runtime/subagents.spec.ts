@@ -94,13 +94,13 @@ test('forgetting a session forgets its sub-agents, and undo brings both back', a
 
 test('thinking that can be read is searched and shown as its own kind', async () => {
   const { out } = await run(['search', 'date is blank', '--keyword', '--kind', 'thinking'])
-  expect(out).toContain('thinking  The importer may be skipping rows whose date is blank')
+  expect(out).toContain('thinking  #2 The importer may be skipping rows whose date is blank')
   expect((await run(['show', PARENT])).out).toContain('10:01 thinking  The importer may be')
 })
 
 test('the text of an edit is searched, shown with its file, and a sub-agent edit counts in blame', async () => {
   const { out } = await run(['search', 'row.date undefined', '--keyword', '--kind', 'edit'])
-  expect(out).toContain('edit      /work/app/src/importer.ts - if (!row.date) continue + if (row.date === undefined) continue')
+  expect(out).toContain('edit      #2 /work/app/src/importer.ts - if (!row.date) continue + if (row.date === undefined) continue')
   const blame = await run(['blame', 'importer.ts'])
   expect(blame.out).toContain(`${AGENT.slice(0, 8)}  sub-agent of ${PARENT.slice(0, 8)}  1 edit`)
   expect(blame.out).toContain('asked   Trace why the importer drops rows')

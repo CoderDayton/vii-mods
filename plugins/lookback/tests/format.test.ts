@@ -89,6 +89,26 @@ test('turns of one session run oldest first, and no text is shown twice', () => 
   expect(lines({ entries })).toEqual([`  user      ${ASKED}`, `  ended     ${ENDED}`, '  reply     Now rename the flag.', '  assistant Renamed the flag.'])
 })
 
+test('a snippet goes where most of the terms gather, not to the first one', () => {
+  const text = `ledger ${'path '.repeat(80)}why the ledger skips the home folder ${'tail '.repeat(40)}`
+  const snippet = snippetOf(text, ['ledger', 'skip', 'home', 'folder'], 80)
+  expect(snippet).toContain('skips the home folder')
+})
+
+test('with a question, how the turn ended and the reply show only when they hold a word of it', () => {
+  const entries = [{ id: 5, kind: 'cmd' as const, text: 'bun test tests/ui.test.tsx', score: 0.9, turn: 3, asked: `${ASKED} ${'more words '.repeat(20)}`, ended: ENDED, reply: 'commit' }]
+  const shown = formatHits([hit({ entries })], ['tsx'], { maxChars: 2000 }).split('\n').slice(1)
+  expect(shown.map(l => l.slice(0, 11).trim())).toEqual(['asked', 'cmd'])
+  expect(shown[0]!.length).toBeLessThanOrEqual(12 + 81)
+  const held = formatHits([hit({ entries })], ['brackets'], { maxChars: 2000 }).split('\n').slice(1)
+  expect(held.map(l => l.slice(0, 11).trim())).toEqual(['asked', 'cmd', 'ended'])
+})
+
+test('a match shows its place in the session', () => {
+  const entries = [{ id: 5, kind: 'cmd' as const, text: 'bun test', score: 0.9, place: 57 }]
+  expect(lines({ entries })).toEqual(['  cmd       #57 bun test'])
+})
+
 test('no hits say so, and a long list is cut to the size asked', () => {
   expect(formatHits([], [], { maxChars: 2000 })).toBe('No past session matches.')
   const many = Array.from({ length: 30 }, (_, i) => hit({ session: `session-${i}-aaaaaaaa` }))

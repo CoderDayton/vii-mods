@@ -443,6 +443,32 @@ export class Store {
     ).map(withParent)
   }
 
+  // Where an entry stands among every entry of its session, from 1, in the order sessionEntries reads them.
+  placeOf(id: number): number {
+    return (
+      this.one<{ n: number }>(
+        `select count(*) as n from entries e join entries o on o.id = $id
+         where e.session = o.session and (e.ts < o.ts or (e.ts = o.ts and e.id <= o.id))`,
+        { id: Math.trunc(id) },
+      )?.n ?? 0
+    )
+  }
+
+  // The entries of a session that hold any of the terms, oldest first, each with its place among the session's
+  // entries of the given kinds, or of every kind.
+  sessionMatches(session: string, terms: readonly string[], kinds?: readonly EntryKind[]): (StoredEntry & { place: number })[] {
+    const match = matchExpression(terms)
+    if (match === null) return []
+    const only = kinds === undefined || kinds.length === 0 ? '' : `and kind in (${kindList(kinds)})`
+    return this.all<EntryRow & { place: number }>(
+      `with ordered as (select id, row_number() over (order by ts, id) as place from entries where session = $session ${only})
+       select ${ENTRY_COLUMNS_OF_E}, o.place as place from ordered o join entries e on e.id = o.id
+       where e.id in (select rowid from entries_fts where entries_fts match $match)
+       order by o.place`,
+      { session, match },
+    ).map(row => ({ ...withParent(row), place: row.place }))
+  }
+
   // The entries of the given kinds that come after an entry in its session, nearest first.
   followers(id: number, kinds: readonly EntryKind[], limit: number): StoredEntry[] {
     return this.all<EntryRow>(

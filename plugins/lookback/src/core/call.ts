@@ -8,7 +8,7 @@ export type Mode = 'search' | 'fix' | 'how' | 'blame'
 
 const MODES: readonly Mode[] = ['search', 'fix', 'how', 'blame']
 
-// What the tool was asked for. With `session`, that session is opened and `query` is empty.
+// What the tool was asked for. With `session`, that session is opened, and a `query` finds its places in it.
 export type Request = {
   query: string
   mode?: Mode
@@ -56,16 +56,16 @@ export const TOOL_SPEC = {
   // In the prompt's own tool list: behind tool search the model sees only the name, and never calls it.
   isDeferred: false,
   description:
-    "Search the user's own past Claude Code sessions, by words and by meaning, on this machine. Use it before debugging an error or redoing work that may already have been done, and when the user asks what was decided or tried before. An exact error string, function name or path is the strongest query. The earlier turns of this session are searched too, up to the turn in progress, and come back marked `this session, earlier`. Words about time in the query are read, not matched: `yesterday`, `last week`, `since friday`, `sept 21` set the span, `latest` asks for the newest matches, and a query about time alone (`what did we do yesterday`) lists the sessions of that time. Returns the best matching sessions, newest first, each with the start of its id, the files it changed, and every match inside its turn: `asked` is the prompt that opened the turn, `ended` the last thing Claude said in it, and `reply` what the user typed next, which tells whether the answer held. Pass the id as `session` to read the session in order; `kind` narrows that to, say, user and assistant."
+    "Search the user's own past Claude Code sessions, by words and by meaning, on this machine. Use it before debugging an error or redoing work that may already have been done, and when the user asks what was decided or tried before. An exact error string, function name or path is the strongest query. The earlier turns of this session are searched too, up to the turn in progress, and come back marked `this session, earlier`. Words about time in the query are read, not matched: `yesterday`, `last week`, `since friday`, `sept 21` set the span, `latest` asks for the newest matches, and a query about time alone (`what did we do yesterday`) lists the sessions of that time. Returns the best matching sessions, newest first, each with the start of its id, the files it changed, and every match inside its turn, cut around the words of the query and numbered by its place in the session (`#57`): `asked` is the prompt that opened the turn; `ended`, the last thing Claude said in it, and `reply`, what the user typed next, show when they hold a word of the query. Pass the id as `session` with a `query` to get the places in that session that match it best, each numbered and cut around the match; pass `session` with `offset` set just before a number to read the session in order from there; `kind` narrows either to, say, user and assistant."
     + " Mode `fix` takes an error text and returns what past sessions ran right after the same error. Mode `how` takes words of a shell command and returns the commands that were run, the most run first. Mode `blame` takes a file path, or the end of one, and returns the sessions that changed that file with what the user had asked for. A last line that names an offset means there is more: call again with that `offset`.",
   inputSchema: {
     type: 'object',
     properties: {
-      query: { type: 'string', description: 'The question or exact text to look for. Not needed with `session`.' },
+      query: { type: 'string', description: 'The question or exact text to look for. With `session`, finds the places in that session that match it.' },
       mode: { type: 'string', enum: MODES, description: 'search (the default), fix, how or blame.' },
       session: { type: 'string', description: 'A session id from an earlier result, or its start: reads that session instead of searching.' },
       kind: { type: 'array', items: { type: 'string', enum: ENTRY_KINDS }, description: 'Only entries of these kinds, in a search or a session read. Every kind when left out. `cmd` is a shell command, `edit` a change to a file, `call` a call to any other tool, `result` what a tool returned, `summary` what a compaction kept, `image` the caption of an image the user pasted, with the path it is kept at.' },
-      offset: { type: 'number', description: 'Where to go on: sessions to pass over in a search, entries in a session.' },
+      offset: { type: 'number', description: 'Where to go on: sessions to pass over in a search, entries of a session to pass over in a read. With `session` and `query`, only places after it.' },
       project: { type: 'string', description: 'Only sessions whose working folder contains this text.' },
       since: { type: 'string', description: 'Only the last span of time, such as 12h, 30d or 2w.' },
       limit: { type: 'number', description: 'How many sessions to return.' },
@@ -84,7 +84,7 @@ export const requestOf = (input: unknown): Request | RequestError => {
   const opens = typeof session === 'string' && session.trim() !== ''
   if (!opens && (typeof query !== 'string' || query.trim() === '')) return fail('"query" must be a text that is not empty')
 
-  const request: Request = opens ? { query: '', session: session.trim() } : { query: (query as string).trim() }
+  const request: Request = opens ? { query: typeof query === 'string' ? query.trim() : '', session: session.trim() } : { query: (query as string).trim() }
   if (offset !== undefined) {
     if (!isWhole(offset)) return fail('"offset" must be a whole number, 0 or more')
     request.offset = offset
@@ -124,7 +124,7 @@ export type Extras = {
 // with a dash is not read as a flag.
 export const argvOf = (request: Request, extras: Extras): string[] => {
   const kinds = (request.kinds ?? []).flatMap(k => ['--kind', k])
-  if (request.session !== undefined) return ['show', '--offset', String(request.offset ?? 0), ...kinds, '--', request.session]
+  if (request.session !== undefined) return ['show', '--offset', String(request.offset ?? 0), ...kinds, ...(request.query === '' ? [] : [`--query=${request.query}`]), '--', request.session]
 
   const mode = request.mode ?? 'search'
   if (mode === 'blame') return ['blame', '--', request.query]

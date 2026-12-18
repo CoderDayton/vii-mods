@@ -1,10 +1,11 @@
 import { balanceOf, fuse } from '../core/search/fuse'
+import { MIN_SIMILARITY } from '../core/search/gate'
 import type { Lists } from '../core/search/fuse'
 import type { Tuning } from '../core/search/tuning'
 import { groupBySession, names, newestFirst } from '../core/search/group'
 import type { SessionHit } from '../core/search/group'
 import { whenOf } from '../core/search/when'
-import { holdsEvery, MAX_TERMS, rarest, termsOf, wordsNeeded } from '../core/text/terms'
+import { coverage, holdsEvery, MAX_TERMS, rarest, termsOf, weightsOf } from '../core/text/terms'
 import { BULK_KINDS, CODE_KINDS, PROSE_KINDS } from '../core/types'
 import type { EntryKind, Filter, Ranked, StoredEntry } from '../core/types'
 import { withContext } from './context'
@@ -58,6 +59,18 @@ const LATEST_SHARE = 0.5
 const LISTED_BEYOND = 50
 // A long question is read this far, and the rarest of its words are the ones searched.
 const READ_TERMS = 24
+// A word held by more than this share of entries is counted no further: it tells little either way.
+const COMMON_CAP = 0.2
+// A word match must hold this share of the question's weight, rare words weighing more, to be kept.
+export const MIN_COVERAGE = 0.4
+
+// The words of a question to search, the rarest when there are many, and how much each tells.
+export const weighTerms = (store: Store, query: string): { kept: string[]; weights: number[] } => {
+  const written = termsOf(query, READ_TERMS)
+  const counted = store.termCounts(written, [...PROSE_KINDS, ...CODE_KINDS, ...BULK_KINDS], COMMON_CAP)
+  const kept = written.length > MAX_TERMS ? rarest(written, counted.counts, MAX_TERMS) : written
+  return { kept, weights: weightsOf(kept.map(t => counted.counts[written.indexOf(t)] ?? 0), counted.total) }
+}
 
 // What the two searches found for a question, before any ranking: the lists, the entries they name, and how
 // many entries of each sort were asked for.
@@ -83,8 +96,7 @@ const merged = (lists: readonly Ranked[][]): Ranked[] => {
 // was used to build the index, or the server does not answer. A project folder the question names is searched
 // apart as well: its sessions may not say its name.
 export const retrieve = async (store: Store, embedder: Embedder | null, query: string, options: SearchOptions): Promise<Found> => {
-  const written = termsOf(query, READ_TERMS)
-  const kept = written.length > MAX_TERMS ? rarest(written, store.termCounts(written, [...PROSE_KINDS, ...CODE_KINDS, ...BULK_KINDS]).counts, MAX_TERMS) : written
+  const { kept, weights } = weighTerms(store, query)
   const terms = [...new Set([...kept, ...(options.extraTerms ?? [])])]
   const limit = options.limit ?? DEFAULT_LIMIT
   const asked = Math.max(CANDIDATES, (Math.max(0, options.offset ?? 0) + limit) * CANDIDATES_PER_SESSION)
@@ -111,11 +123,18 @@ export const retrieve = async (store: Store, embedder: Embedder | null, query: s
 
   const ids = [...new Set([...words, ...meaning].map(r => r.id))]
   const entries = store.entries(ids)
-  // A question with topic words beside it has its own filter, so only a plain question holds word matches to a count.
-  const needed = (options.extraTerms?.length ?? 0) > 0 ? 1 : wordsNeeded(kept.length)
-  const lower = new Map(entries.map(e => [e.id, e.text.toLowerCase()]))
-  const enough = (r: Ranked): boolean => needed <= 1 || kept.filter(t => lower.get(r.id)?.includes(t)).length >= needed
-  return { terms, lists: { words: words.filter(enough), meaning }, entries, asked, semantic, named }
+  // A question with topic words beside it has its own filter, so only a plain question weighs its word matches.
+  // A match that holds only the common words of the question sinks, or is left out.
+  const text = new Map(entries.map(e => [e.id, e.text]))
+  const weighed =
+    (options.extraTerms?.length ?? 0) > 0
+      ? words
+      : words
+          .map(r => ({ r, share: coverage(text.get(r.id) ?? '', kept, weights) }))
+          .filter(({ share }) => share >= MIN_COVERAGE)
+          .map(({ r, share }) => ({ id: r.id, score: r.score * share }))
+          .sort((a, b) => b.score - a.score)
+  return { terms, lists: { words: weighed, meaning }, entries, asked, semantic, named }
 }
 
 // Every session the searches found, best first: the two lists merged by score with a balance set for the
@@ -129,6 +148,7 @@ export const rank = (found: Found, options: SearchOptions, adjust: (fused: Ranke
     halfLifeDays: options.halfLifeDays ?? DEFAULT_HALF_LIFE_DAYS,
     terms: found.terms,
     worded: new Set(found.entries.filter(e => holdsEvery(e.text, found.terms)).map(e => e.id)),
+    close: new Set(found.lists.meaning.filter(r => r.score >= MIN_SIMILARITY).map(r => r.id)),
     tuning: options.tuning,
   })
 }

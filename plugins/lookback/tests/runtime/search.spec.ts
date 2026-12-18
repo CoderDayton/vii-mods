@@ -58,15 +58,16 @@ test('what a tool returned, what a tool was asked and a compaction summary are f
   expect((await ask('connection pool sockets', null, { kinds: ['result'] })).hits.map(h => h.session)).toEqual(['returned'])
 })
 
-test('a word match needs two fifths of the words of a question of three or more', async () => {
+test('a word match must hold enough of the question, its rare words weighing more than its common ones', async () => {
   store.addEntries([
-    entry('the cache ttl is five minutes', { session: 'two' }),
-    entry('the cache was cleared', { session: 'one' }),
+    ...Array.from({ length: 30 }, (_, i) => entry(`cache note ${i}`, { session: `filler${i}` })),
+    entry('the cache ttl is five minutes', { session: 'ttl' }),
+    entry('the cache was cleared', { session: 'cleared' }),
   ])
-  const long = await ask('cache ttl expiry eviction policy', null, { keywordOnly: true })
-  expect(long.hits.map(h => h.session)).toEqual(['two'])
-  const short = await ask('cache ttl', null, { keywordOnly: true })
-  expect(short.hits.map(h => h.session).sort()).toEqual(['one', 'two'])
+  expect((await ask('cache ttl', null, { keywordOnly: true })).hits.map(h => h.session)).toEqual(['ttl'])
+  expect((await ask('cache cleared', null, { keywordOnly: true })).hits.map(h => h.session)).toEqual(['cleared'])
+  // Words no entry holds do not count against a match.
+  expect((await ask('ttl expiry eviction policy', null, { keywordOnly: true })).hits.map(h => h.session)).toEqual(['ttl'])
 })
 
 test('a long question keeps its rarest words, wherever they stand', async () => {

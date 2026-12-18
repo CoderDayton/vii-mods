@@ -24,8 +24,9 @@ Commands:
         --keyword          match on words only; do not call the embedding server
         --best             list the best match first, not the newest
         --json             print the result as JSON
-  lookback show <session id> [--offset <n>] [--limit <n>] [--kind <kind>] [--json]
-      Read one session in order. The start of an id is enough.
+  lookback show <session id> [--offset <n>] [--limit <n>] [--kind <kind>] [--query <text>] [--json]
+      Read one session in order. The start of an id is enough. With --query, the
+      places in it that match best, each numbered and cut around the match.
   lookback recent [--project <folder>] [--exact] [--titled] [--limit <n>] [--exclude <id>] [--json]
       The latest sessions, newest first, each with its title and how it ended.
       --project takes a full folder path and covers the folders under it;

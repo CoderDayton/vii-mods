@@ -1,5 +1,5 @@
 import type { RecentSession, SessionSummary, StoredEntry } from '../types'
-import { dateOf, folderOf, headOf as hitHeadOf, textInLine } from './format'
+import { dateOf, folderOf, headOf as hitHeadOf, snippetOf, textInLine } from './format'
 
 export type SessionFormatOptions = {
   // How many entries of the session come before the ones given.
@@ -46,6 +46,25 @@ export const formatSession = (summary: SessionSummary, entries: readonly StoredE
   const whole = options.offset === 0 && end >= summary.entries
   const foot = whole ? [] : [`${ELLIPSIS} entries ${options.offset + 1} to ${end} of ${summary.entries}${end < summary.entries ? `; go on with offset ${end}` : ''}`]
   return [head, ...kept, ...foot].join('\n')
+}
+
+// The entries of a session that match a question, given best first: the best that fit are shown in the order of
+// the session, each with its place and cut around where the question's words gather.
+export const formatMatches = (summary: SessionSummary, matches: readonly (StoredEntry & { place: number })[], terms: readonly string[], options: Omit<SessionFormatOptions, 'offset'>): string => {
+  const head = `${headOf(summary)}  ${matches.length} ${matches.length === 1 ? 'match' : 'matches'} for: ${terms.join(' ')}`
+  if (matches.length === 0) return `${head}\nNo entry here holds those words. Read the session without a query, or search again.`
+  const reserve = 100
+  const kept: { place: number; line: string }[] = []
+  let used = head.length
+  for (const m of matches) {
+    const line = `#${m.place} ${timeOf(m.ts)} ${m.kind.padEnd(9)} ${snippetOf(textInLine(m.kind, m.text), terms, options.entryChars)}`
+    if (used + line.length + 1 > options.maxChars - reserve && kept.length > 0) break
+    kept.push({ place: m.place, line })
+    used += line.length + 1
+  }
+  const left = matches.length - kept.length
+  const foot = left === 0 ? [] : [`${ELLIPSIS} ${left} weaker ${left === 1 ? 'match' : 'matches'} left out; \`kind\` narrows them, \`offset\` without a query reads around a place`]
+  return [head, ...kept.sort((a, b) => a.place - b.place).map(k => k.line), ...foot].join('\n')
 }
 
 export const formatSessionList = (sessions: readonly SessionSummary[]): string => sessions.map(headOf).join('\n')

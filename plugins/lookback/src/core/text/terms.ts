@@ -21,10 +21,6 @@ export const termsOf = (text: string, max: number = MAX_TERMS): string[] => {
   return [...seen].slice(0, max)
 }
 
-// How many of a question's `count` words an entry must hold to count as a word match: one for a question of
-// one or two words, else two fifths of them, rounded up.
-export const wordsNeeded = (count: number): number => (count < 3 ? 1 : Math.ceil(0.4 * count))
-
 // The `max` terms held by the fewest entries, in their own order. `counts[i]` is how many entries hold
 // `terms[i]`; a term held by none is the first to go, and a tie goes to the earlier term.
 export const rarest = (terms: readonly string[], counts: readonly number[], max: number): string[] => {
@@ -37,6 +33,25 @@ export const rarest = (terms: readonly string[], counts: readonly number[], max:
       .slice(0, max),
   )
   return terms.filter((_, i) => keep.has(i))
+}
+
+// How much each term tells: a term held by fewer of the `total` entries weighs more. A term held by none
+// weighs 0, so a word that matches nothing does not lower every entry alike.
+export const weightsOf = (counts: readonly number[], total: number): number[] =>
+  counts.map(c => ((c ?? 0) <= 0 ? 0 : Math.log((total + 1) / (c + 1)) + 0.1))
+
+// The share of the question's weight in the terms the text holds, 0 to 1. Without weights every term counts
+// alike.
+export const coverage = (text: string, terms: readonly string[], weights: readonly number[] = []): number => {
+  const lower = text.toLowerCase()
+  let held = 0
+  let whole = 0
+  terms.forEach((t, i) => {
+    const w = weights[i] ?? 1
+    whole += w
+    if (lower.includes(t)) held += w
+  })
+  return whole === 0 ? 0 : held / whole
 }
 
 // False for an empty list: a question with no words is held by nothing.

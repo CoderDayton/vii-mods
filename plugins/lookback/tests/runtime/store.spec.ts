@@ -42,6 +42,25 @@ test('a word held by more than the common share is counted only until it is past
   expect(store.termCounts(['common', 'gasket', 'absent'], 'user', 0.2)).toEqual({ total: 22, counts: [5, 2, 0] })
 })
 
+test('matches in a session carry the place a read of the session gives them', () => {
+  const at = (minute: number) => Date.parse('2026-10-01T00:00:00Z') + minute * 60_000
+  store.addEntries([
+    entry('start the work', { ts: at(0) }),
+    entry('ls src', { kind: 'cmd', ts: at(1) }),
+    entry('the gasket leaks', { kind: 'assistant', ts: at(2) }),
+    entry('gasket elsewhere', { session: 's2', ts: at(2) }),
+    entry('fixed the gasket', { kind: 'assistant', ts: at(3) }),
+  ])
+  const found = store.sessionMatches('s1', ['gasket'])
+  expect(found.map(m => [m.place, m.text])).toEqual([
+    [3, 'the gasket leaks'],
+    [4, 'fixed the gasket'],
+  ])
+  expect(found.map(m => store.placeOf(m.id))).toEqual([3, 4])
+  expect(store.sessionEntries('s1', { limit: 1, offset: 2 })[0]?.text).toBe('the gasket leaks')
+  expect(store.sessionMatches('s1', ['gasket'], ['assistant']).map(m => m.place)).toEqual([1, 2])
+})
+
 test('entries come back by id, in the order asked', () => {
   const ids = store.addEntries([entry('first'), entry('second', { kind: 'assistant' })])
   expect(ids).toHaveLength(2)

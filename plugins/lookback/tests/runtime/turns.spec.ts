@@ -65,16 +65,17 @@ async function run(argv: string[]) {
   return { code, out: out.join(''), err: err.join('') }
 }
 
-test('a search shows a match inside its turn, down to what the user said next', async () => {
+test('a search shows a match inside its turn, and how it ended and the reply when they hold a word of the question', async () => {
   const { out } = await run(['search', 'pip install requirements', '--keyword', '--kind', 'cmd'])
   expect(out.trimEnd().split('\n')).toEqual([
     '2026-10-01  app  bbbb2222',
     '  changed   app/requirements.txt',
     '  asked     Make the thumbnails for the gallery',
-    '  cmd       pip install -r requirements.txt',
+    '  cmd       #5 pip install -r requirements.txt',
     '  ended     Pillow is in the requirements and installed; the gallery thumbnails are made.',
-    '  reply     good, commit it',
   ])
+  const withReply = await run(['search', 'pip install requirements commit', '--keyword', '--kind', 'cmd'])
+  expect(withReply.out.trimEnd().split('\n').at(-1)).toBe('  reply     good, commit it')
 })
 
 test('a task another session sent is the prompt of the work it started', async () => {

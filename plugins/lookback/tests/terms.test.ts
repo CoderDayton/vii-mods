@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { rarest, termsOf, wordsNeeded } from '../src/core/text/terms'
+import { coverage, rarest, termsOf, weightsOf } from '../src/core/text/terms'
 
 test('words that only frame a question about the past are dropped', () => {
   expect(termsOf("didn't we fix the ModuleNotFoundError last time?")).toEqual(['fix', 'modulenotfounderror'])
@@ -28,9 +28,23 @@ test('terms that no entry holds go before the rest, and a tie keeps the earlier 
   expect(rarest(['a1', 'b2', 'c3', 'd4'], [0, 5, 5, 5], 2)).toEqual(['b2', 'c3'])
 })
 
-test('a short question needs one word, a longer one two fifths of its words', () => {
-  expect([0, 1, 2].map(wordsNeeded)).toEqual([1, 1, 1])
-  expect([3, 4, 5, 6, 7, 8].map(wordsNeeded)).toEqual([2, 2, 2, 3, 3, 4])
+test('a rare word weighs more than a common one, and a word no entry holds weighs nothing', () => {
+  const [rare, common, none] = weightsOf([3, 5000, 0], 10_000)
+  expect(rare!).toBeGreaterThan(common! * 5)
+  expect(none).toBe(0)
+})
+
+test('an entry holding only the common words of a question covers little of it', () => {
+  const terms = ['ledger', 'home', 'folder']
+  const weights = weightsOf([40, 6000, 900], 10_000)
+  expect(coverage('ls /home/vii/Documents/folder', terms, weights)).toBeLessThan(0.4)
+  expect(coverage('the ledger skips the home folder', terms, weights)).toBe(1)
+  expect(coverage('the ledger file', terms, weights)).toBeGreaterThan(0.4)
+})
+
+test('without weights every word counts alike', () => {
+  expect(coverage('alpha beta', ['alpha', 'beta', 'gamma', 'delta'])).toBe(0.5)
+  expect(coverage('anything', [])).toBe(0)
 })
 
 test('a list that fits is left as it is', () => {

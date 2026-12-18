@@ -5,7 +5,7 @@ const FILES_SHOWN = 3
 
 const inTurn = (store: Store, entry: HitEntry): HitEntry => {
   const { start, ...rest } = store.turnOf(entry.id)
-  return { ...entry, turn: start, ...rest }
+  return { ...entry, turn: start, place: store.placeOf(entry.id), ...rest }
 }
 
 // The hits with what surrounds each match: the turn it is in, the files its session changed, and its title.

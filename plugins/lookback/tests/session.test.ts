@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { formatSession, formatSessionList } from '../src/core/search/session'
+import { formatMatches, formatSession, formatSessionList } from '../src/core/search/session'
 import type { SessionSummary } from '../src/core/types'
 
 const T0 = new Date(2026, 9, 9, 10).getTime()
@@ -50,6 +50,20 @@ test('a session cut to the size asked says where to go on', () => {
   const shown = text.split('\n').filter(l => l.includes('assistant')).length
   expect(shown).toBeGreaterThan(0)
   expect(text).toContain(`offset ${shown}`)
+})
+
+test('matches in a session keep the best that fit, shown in session order with their places', () => {
+  const at = (place: number, text: string) => ({ ...entries[2]!, id: place, place, text })
+  const ranked = [at(90, 'the home folder is skipped'), at(12, 'home folder noted'), at(40, `folder ${'x'.repeat(600)}`)]
+  const text = formatMatches({ ...summary, entries: 100 }, ranked, ['home', 'folder'], { maxChars: 400, entryChars: 400 })
+  const lines = text.split('\n')
+  expect(lines[0]).toContain('3 matches for: home folder')
+  expect(lines.slice(1, 3).map(l => l.split(' ')[0])).toEqual(['#12', '#90'])
+  expect(lines[3]).toContain('1 weaker match left out')
+})
+
+test('a session with no match says so', () => {
+  expect(formatMatches(summary, [], ['zebra'], { maxChars: 400, entryChars: 400 })).toContain('No entry here holds those words')
 })
 
 test('several sessions are listed one per line with the full id', () => {
