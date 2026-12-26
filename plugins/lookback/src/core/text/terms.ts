@@ -35,10 +35,42 @@ export const rarest = (terms: readonly string[], counts: readonly number[], max:
   return terms.filter((_, i) => keep.has(i))
 }
 
+const MIN_STEM = 3
+// A stem shorter than this is looked for at the start of a word only: "set" is not a match in "offset".
+const FREE_STEM = 4
+const VOWEL = /[aeiouy]/
+
+// The part of a term its other forms share, so that "fixing" finds "fixed" as the index does. An identifier or
+// a word with a digit is left whole.
+export const stemOf = (term: string): string => {
+  const word = term.toLowerCase()
+  if (!/^[a-z]+$/.test(word)) return word
+  const cut = (from: string, end: RegExp, least = MIN_STEM): string => {
+    const stem = from.replace(end, '')
+    return stem.length >= least && VOWEL.test(stem) ? stem : from
+  }
+  const single = /(ss|us|is)$/.test(word) ? word : cut(word, /(?<=ch|sh|x|ss)es$|s$/)
+  const base = cut(single, /(ing|(?<!e)ed)$/)
+  const plain = base !== single && /([bdfgmnprt])\1$/.test(base) ? base.slice(0, -1) : base
+  return cut(plain, /(ie|e|y|i)$/, FREE_STEM)
+}
+
+const isWordChar = (c: string | undefined): boolean => c !== undefined && /[a-z0-9]/.test(c)
+
+// Where a stem first stands in a lower-case text from `from` on, or -1.
+export const stemAt = (lower: string, stem: string, from = 0): number => {
+  let at = lower.indexOf(stem, from)
+  while (at > 0 && stem.length < FREE_STEM && isWordChar(lower[at - 1])) at = lower.indexOf(stem, at + 1)
+  return at
+}
+
 // How much each term tells: a term held by fewer of the `total` entries weighs more. A term held by none
 // weighs 0, so a word that matches nothing does not lower every entry alike.
 export const weightsOf = (counts: readonly number[], total: number): number[] =>
   counts.map(c => ((c ?? 0) <= 0 ? 0 : Math.log((total + 1) / (c + 1)) + 0.1))
+
+// What a term counts for when the text holds only another form of it.
+const OTHER_FORM = 0.5
 
 // The share of the question's weight in the terms the text holds, 0 to 1. Without weights every term counts
 // alike.
@@ -50,6 +82,7 @@ export const coverage = (text: string, terms: readonly string[], weights: readon
     const w = weights[i] ?? 1
     whole += w
     if (lower.includes(t)) held += w
+    else if (stemAt(lower, stemOf(t)) >= 0) held += w * OTHER_FORM
   })
   return whole === 0 ? 0 : held / whole
 }

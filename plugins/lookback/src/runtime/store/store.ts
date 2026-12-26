@@ -54,7 +54,7 @@ type Placed = { id: number; dist: number; side: number; place: number }
 // Whether a filter leaves out most passages, so that a scan is faster checking each passage against it first.
 // Leaving out one session does not.
 const narrows = (filter: Filter): boolean =>
-  (filter.project !== undefined && filter.project !== '') || (filter.kinds?.length ?? 0) > 0 || filter.since !== undefined || filter.until !== undefined
+  (filter.project !== undefined && filter.project !== '') || filter.session !== undefined || (filter.kinds?.length ?? 0) > 0 || filter.since !== undefined || filter.until !== undefined
 
 const FILE_USE = `path, session, min(parent) as parent, min(project) as project,
   sum(action = 'edit') as edits, sum(action = 'read') as reads,
@@ -409,10 +409,10 @@ export class Store {
     return turn
   }
 
-  // How many entries a session holds, of the kinds given or of every kind.
-  sessionCount(session: string, kinds?: readonly EntryKind[]): number {
-    const only = kinds === undefined || kinds.length === 0 ? '' : `and kind in (${kindList(kinds)})`
-    return this.one<{ n: number }>(`select count(*) as n from entries where session = $session ${only}`, { session })?.n ?? 0
+  // The place of the last entry of the given kinds in a session, or 0 when it holds none.
+  lastPlace(session: string, kinds: readonly EntryKind[]): number {
+    const last = this.one<{ id: number }>(`select id from entries where session = $session and kind in (${kindList(kinds)}) order by ts desc, id desc limit 1`, { session })
+    return last === null ? 0 : this.placeOf(last.id)
   }
 
   entries(ids: readonly number[]): StoredEntry[] {
@@ -433,14 +433,17 @@ export class Store {
     ).map(withParent)
   }
 
-  // One page of a session's entries, oldest first.
-  sessionEntries(session: string, page: PageOptions): StoredEntry[] {
-    const kinds = page.kinds === undefined || page.kinds.length === 0 ? '' : `and kind in (${kindList(page.kinds)})`
-    return this.all<EntryRow>(
-      `select ${ENTRY_COLUMNS} from entries where session = $session ${kinds}
-       order by ts, id limit ${atLeastOne(page.limit)} offset ${Math.max(0, Math.trunc(page.offset))}`,
+  // One page of a session's entries, oldest first, each with its place among all of them. The offset is a place
+  // too, whatever kinds are asked for, so that one place names one entry in every read.
+  sessionEntries(session: string, page: PageOptions): (StoredEntry & { place: number })[] {
+    const kinds = page.kinds === undefined || page.kinds.length === 0 ? '' : `and e.kind in (${kindList(page.kinds)})`
+    return this.all<EntryRow & { place: number }>(
+      `with ordered as (select id, row_number() over (order by ts, id) as place from entries where session = $session)
+       select ${ENTRY_COLUMNS_OF_E}, o.place as place from ordered o join entries e on e.id = o.id
+       where o.place > ${Math.max(0, Math.trunc(page.offset))} ${kinds}
+       order by o.place limit ${atLeastOne(page.limit)}`,
       { session },
-    ).map(withParent)
+    ).map(row => ({ ...withParent(row), place: row.place }))
   }
 
   // Where an entry stands among every entry of its session, from 1, in the order sessionEntries reads them.
@@ -454,19 +457,22 @@ export class Store {
     )
   }
 
-  // The entries of a session that hold any of the terms, oldest first, each with its place among the session's
-  // entries of the given kinds, or of every kind.
-  sessionMatches(session: string, terms: readonly string[], kinds?: readonly EntryKind[]): (StoredEntry & { place: number })[] {
+  // The entries of a session that hold any of the terms, and those of the ids in `also`, oldest first, each with
+  // its place among all entries of the session and its BM25 score, 0 for one that holds no term.
+  sessionMatches(session: string, terms: readonly string[], kinds?: readonly EntryKind[], also: readonly number[] = []): (StoredEntry & { place: number; words: number })[] {
     const match = matchExpression(terms)
-    if (match === null) return []
-    const only = kinds === undefined || kinds.length === 0 ? '' : `and kind in (${kindList(kinds)})`
-    return this.all<EntryRow & { place: number }>(
-      `with ordered as (select id, row_number() over (order by ts, id) as place from entries where session = $session ${only})
-       select ${ENTRY_COLUMNS_OF_E}, o.place as place from ordered o join entries e on e.id = o.id
-       where e.id in (select rowid from entries_fts where entries_fts match $match)
+    if (match === null && also.length === 0) return []
+    const only = kinds === undefined || kinds.length === 0 ? '' : `and e.kind in (${kindList(kinds)})`
+    const worded = match === null ? 'select 0 as id, 0 as words where false' : 'select rowid as id, -bm25(entries_fts) as words from entries_fts where entries_fts match $match'
+    return this.all<EntryRow & { place: number; words: number }>(
+      `with ordered as (select id, row_number() over (order by ts, id) as place from entries where session = $session),
+         worded as materialized (${worded})
+       select ${ENTRY_COLUMNS_OF_E}, o.place as place, coalesce(w.words, 0) as words
+       from ordered o join entries e on e.id = o.id left join worded w on w.id = o.id
+       where (w.id is not null or e.id in (select value from json_each($also))) ${only}
        order by o.place`,
-      { session, match },
-    ).map(row => ({ ...withParent(row), place: row.place }))
+      { session, also: JSON.stringify(also), ...(match === null ? {} : { match }) },
+    ).map(row => ({ ...withParent(row), place: row.place, words: row.words }))
   }
 
   // The entries of the given kinds that come after an entry in its session, nearest first.
@@ -763,13 +769,20 @@ export class Store {
   }
 
   private directly(query: Uint8Array, kept: number, filter: Filter, maxDistance: number, sideOf: (kind: EntryKind) => number): Ranked[] | null {
-    if (this.directMax <= 0 || filter.project === undefined || filter.project === '' || (filter.kinds?.length ?? 0) === 0) return null
+    const inProject = filter.project !== undefined && filter.project !== '' && (filter.kinds?.length ?? 0) > 0
+    if (this.directMax <= 0 || (filter.session === undefined && !inProject)) return null
     const where = clauseOf(filter, 'e')
-    const rows = this.all<{ entry: number; kind: EntryKind; embedding: Uint8Array }>(
-      `select c.entry as entry, e.kind as kind, c.embedding as embedding from chunks c join entries e on e.id = c.entry where ${where.sql} limit ${this.directMax + 1}`,
-      where.params,
-    )
-    if (rows.length > this.directMax) return null
+    const passages = `select c.entry as entry, e.kind as kind, c.embedding as embedding from chunks c join entries e on e.id = c.entry where ${where.sql}`
+    type Passage = { entry: number; kind: EntryKind; embedding: Uint8Array }
+    let rows: Iterable<Passage>
+    if (filter.session === undefined) {
+      const few = this.all<Passage>(`${passages} limit ${this.directMax + 1}`, where.params)
+      if (few.length > this.directMax) return null
+      rows = few
+    } else {
+      // One session is always read whole, a passage at a time: even the longest is a small part of the index.
+      rows = this.db.query(passages).iterate(where.params) as Iterable<Passage>
+    }
     const q = new Int8Array(query.buffer, query.byteOffset, query.byteLength)
     let qq = 0
     for (let i = 0; i < q.length; i++) qq += q[i]! * q[i]!

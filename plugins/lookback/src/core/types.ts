@@ -9,6 +9,8 @@ export type Filter = {
   // A substring of the session's working directory, matched without regard to case.
   project?: string
   kinds?: readonly EntryKind[]
+  // The only session searched, by its whole id.
+  session?: string
   // Epoch milliseconds: entries from this time on.
   since?: number
   // A session whose entries never match, usually the one asking.

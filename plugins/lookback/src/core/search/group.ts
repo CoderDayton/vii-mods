@@ -31,6 +31,8 @@ export type SessionHit = {
   title?: string
   // Set for the session that asked: these are its own earlier turns.
   own?: true
+  // Set for the session that scored best, on a page that is not in the order of the scores.
+  best?: true
 }
 
 export type GroupOptions = {
@@ -54,7 +56,8 @@ const recency = (ts: number, now: number, halfLifeDays: number): number => {
   return 0.6 + 0.4 * 0.5 ** (ageDays / halfLifeDays)
 }
 
-const sameText = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 200)
+// The start of a text without its spacing and case: two entries with the same one say the same thing.
+export const sameStart = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 200)
 
 // Whether the question holds a whole word of the project's folder name: "garden" names glowseed-garden.
 export const names = (terms: readonly string[], project: string): boolean => {
@@ -71,7 +74,7 @@ const isCode = (entry: HitEntry): boolean => CODE_KINDS.includes(entry.kind) || 
 // file do not take every place.
 const shown = (entries: HitEntry[], max: number): HitEntry[] => {
   const seen = new Set<string>()
-  const ranked = entries.sort((a, b) => b.score - a.score).filter(e => !seen.has(sameText(e.text)) && seen.add(sameText(e.text)))
+  const ranked = entries.sort((a, b) => b.score - a.score).filter(e => !seen.has(sameStart(e.text)) && seen.add(sameStart(e.text)))
   if (ranked.every(isCode)) return ranked.slice(0, max)
   const firstCode = ranked.find(isCode)
   return ranked.filter(e => !isCode(e) || e === firstCode).slice(0, max)

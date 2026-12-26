@@ -99,7 +99,9 @@ test('fix does not take an error for another one that shares only its common wor
   expect((await run(['fix', "ModuleNotFoundError: No module named 'numpy'"])).out).toBe('No past session got past this error.\n')
 })
 
-test('show counts only the kinds asked for, and says so past the last one', async () => {
-  expect((await run(['show', FIXED, '--kind', 'user', '--kind', 'assistant', '--offset', '2', '--limit', '1'])).out).toContain('entries 3 to 3 of 5; go on with offset 3')
-  expect((await run(['show', FIXED, '--kind', 'user', '--offset', '9'])).out.trimEnd().split('\n').at(-1)).toBe('… no entries past 2')
+test('an offset is a place in the whole session, whatever kinds are asked for', async () => {
+  const page = (await run(['show', FIXED, '--kind', 'user', '--kind', 'assistant', '--offset', '3', '--limit', '1'])).out
+  expect(page).toContain('Pillow is in the requirements')
+  expect(page).toContain('entries 4 to 6 of 8; go on with offset 6')
+  expect((await run(['show', FIXED, '--kind', 'user', '--offset', '9'])).out.trimEnd().split('\n').at(-1)).toBe('… no entries past 7')
 })

@@ -58,7 +58,9 @@ test('matches in a session carry the place a read of the session gives them', ()
   ])
   expect(found.map(m => store.placeOf(m.id))).toEqual([3, 4])
   expect(store.sessionEntries('s1', { limit: 1, offset: 2 })[0]?.text).toBe('the gasket leaks')
-  expect(store.sessionMatches('s1', ['gasket'], ['assistant']).map(m => m.place)).toEqual([1, 2])
+  // The place is the same whatever kinds are asked for, in a match and in a read.
+  expect(store.sessionMatches('s1', ['gasket'], ['assistant']).map(m => m.place)).toEqual([3, 4])
+  expect(store.sessionEntries('s1', { limit: 1, offset: 2, kinds: ['assistant'] })[0]?.text).toBe('the gasket leaks')
 })
 
 test('entries come back by id, in the order asked', () => {

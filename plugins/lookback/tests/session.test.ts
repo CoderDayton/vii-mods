@@ -57,7 +57,7 @@ test('matches in a session keep the best that fit, shown in session order with t
   const ranked = [at(90, 'the home folder is skipped'), at(12, 'home folder noted'), at(40, `folder ${'x'.repeat(600)}`)]
   const text = formatMatches({ ...summary, entries: 100 }, ranked, ['home', 'folder'], { maxChars: 400, entryChars: 400 })
   const lines = text.split('\n')
-  expect(lines[0]).toContain('3 matches for: home folder')
+  expect(lines[0]).toBe('d18dbf28-1111-2222-3333-444444444444  claude-mods  2026-10-09  100 entries')
   expect(lines.slice(1, 3).map(l => l.split(' ')[0])).toEqual(['#12', '#90'])
   expect(lines[3]).toContain('1 weaker match left out')
 })

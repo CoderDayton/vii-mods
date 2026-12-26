@@ -1,3 +1,4 @@
+import { isEcho } from '../core/search/echo'
 import { balanceOf, fuse } from '../core/search/fuse'
 import { MIN_SIMILARITY } from '../core/search/gate'
 import type { Lists } from '../core/search/fuse'
@@ -122,19 +123,20 @@ export const retrieve = async (store: Store, embedder: Embedder | null, query: s
   }
 
   const ids = [...new Set([...words, ...meaning].map(r => r.id))]
-  const entries = store.entries(ids)
+  const entries = store.entries(ids).filter(e => !isEcho(e))
   // A question with topic words beside it has its own filter, so only a plain question weighs its word matches.
   // A match that holds only the common words of the question sinks, or is left out.
   const text = new Map(entries.map(e => [e.id, e.text]))
+  const present = (list: readonly Ranked[]): Ranked[] => list.filter(r => text.has(r.id))
   const weighed =
     (options.extraTerms?.length ?? 0) > 0
-      ? words
-      : words
+      ? present(words)
+      : present(words)
           .map(r => ({ r, share: coverage(text.get(r.id) ?? '', kept, weights) }))
           .filter(({ share }) => share >= MIN_COVERAGE)
           .map(({ r, share }) => ({ id: r.id, score: r.score * share }))
           .sort((a, b) => b.score - a.score)
-  return { terms, lists: { words: weighed, meaning }, entries, asked, semantic, named }
+  return { terms, lists: { words: weighed, meaning: present(meaning) }, entries, asked, semantic, named }
 }
 
 // Every session the searches found, best first: the two lists merged by score with a balance set for the
@@ -178,7 +180,11 @@ export const searchPast = async (store: Store, embedder: Embedder | null, query:
   const limit = options.limit ?? DEFAULT_LIMIT
   const pageOf = (sessions: readonly SessionHit[]): SessionHit[] => {
     const page = sessions.slice(offset, offset + limit)
-    return withContext(store, options.order === 'best' ? page : newestFirst(page))
+    if (options.order === 'best') return withContext(store, page)
+    // A page by date does not show which session answers best, so that one is marked.
+    const [best, ...rest] = page
+    const marked = best !== undefined && offset === 0 && !when.latest && terms.length > 0 && rest.length > 0 ? [{ ...best, best: true as const }, ...rest] : page
+    return withContext(store, newestFirst(marked))
   }
 
   if (terms.length === 0) {

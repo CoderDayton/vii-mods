@@ -22,6 +22,10 @@ export const clauseOf = (filter: Filter, alias = ''): Clause => {
     const kinds = filter.kinds.filter(k => KIND.test(k))
     parts.push(`${col('kind')} in (${kinds.map(k => `'${k}'`).join(', ')})`)
   }
+  if (filter.session !== undefined) {
+    parts.push(`${col('session')} = $session`)
+    params.session = filter.session
+  }
   if (filter.since !== undefined) {
     parts.push(`${col('ts')} >= $since`)
     params.since = Math.trunc(filter.since)

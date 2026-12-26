@@ -28,6 +28,9 @@ export const openForWriting = async (config: Config): Promise<Store> => {
   return Store.open(config.databasePath)
 }
 
+// A search waits this long for the embedding server, then falls back to words.
+export const QUERY_EMBED_TIMEOUT_MS = 4000
+
 export type EmbedderTimeouts = { timeoutMs?: number }
 
 export const embedderFor = (config: Config, options: EmbedderTimeouts = {}): OpenAIEmbedder =>

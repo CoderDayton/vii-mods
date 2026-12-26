@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
+import { matchesOf } from '../../src/runtime/matches'
 import { searchPast } from '../../src/runtime/search'
 import { Store } from '../../src/runtime/store/store'
 import type { Entry } from '../../src/core/types'
@@ -37,6 +38,41 @@ test('sessions are listed newest first, and best first when asked', async () => 
   expect((await ask('pillow thumbnails', null)).hits.map(h => h.session)).toEqual(['old', 'new'])
   expect((await ask('pillow thumbnails', null, { order: 'newest' })).hits.map(h => h.session)).toEqual(['new', 'old'])
   expect((await searchPast(store, null, 'pillow thumbnails', { now: NOW })).hits[0]?.session).toBe('new')
+})
+
+test('a page by date marks the session that scored best', async () => {
+  store.addEntries([
+    entry('pillow thumbnails', { session: 'old', ts: NOW - 2 * DAY }),
+    entry('the pillow package made a lot of long thumbnails for the gallery page in the end', { session: 'new', ts: NOW - DAY }),
+  ])
+  expect((await ask('pillow thumbnails', null, { order: 'newest' })).hits.map(h => h.best)).toEqual([undefined, true])
+  expect((await ask('pillow thumbnails', null)).hits.map(h => h.best)).toEqual([undefined, undefined])
+})
+
+test('another form of a word is a match', async () => {
+  store.addEntries([entry('we fixed the crash', { session: 'hit' })])
+  expect((await ask('fixing crashes', null)).hits.map(h => h.session)).toEqual(['hit'])
+})
+
+test('an earlier call of this tool does not match its own question', async () => {
+  store.addEntries([
+    entry('mcp__lookback__search\nquery: gasket leak', { session: 'echo', kind: 'call' }),
+    entry('mcp__lookback__search gasket leak\n2026-10-01  app  the gasket leak', { session: 'echo', kind: 'result' }),
+    entry('the gasket leak is sealed', { session: 'said' }),
+  ])
+  expect((await ask('gasket leak', null)).hits.map(h => h.session)).toEqual(['said'])
+  expect((await matchesOf(store, null, 'echo', 'gasket leak')).matches).toEqual([])
+})
+
+test('a match inside a session is found by meaning too, and keeps its place', async () => {
+  store.useVectors({ model: 'fake', dimension: 32 })
+  const [, tabs, other] = store.addEntries([entry('hello there'), entry('We settled on tabs for indentation'), entry('Rotated the API key')])
+  store.addChunks([
+    { entry: tabs!, seq: 0, vector: pad([1, 0]) },
+    { entry: other!, seq: 0, vector: pad([0, 1]) },
+  ])
+  const found = await matchesOf(store, new FakeEmbedder('fake', { 'how should whitespace look': pad([0.9, 0.1]) }), 's1', 'how should whitespace look')
+  expect(found.matches.map(m => m.place)).toEqual([2])
 })
 
 test('a span of time in the question limits the search and is not a word of it', async () => {

@@ -16,6 +16,21 @@ export type Tuning = {
   minShare: number
   // What a session's score is multiplied by when the question names its project folder.
   projectBoost: number
+  inSession: InSessionTuning
+}
+
+// For the matches inside one session.
+export type InSessionTuning = {
+  // The shares of BM25 and of meaning in the score; the rest is the share of the question's words held.
+  words: number
+  meaning: number
+  // The cosine similarity that scales to 0.
+  meaningFloor: number
+  // How many entries count as matches by meaning alone.
+  nearest: number
+  // The share of the best score a match must reach, and how many are shown at most.
+  minShare: number
+  most: number
 }
 
 const CODE_WEIGHT = 0.85
@@ -29,6 +44,7 @@ export const DEFAULT_TUNING: Tuning = {
   subAgentWeight: 0.9,
   minShare: 0.6,
   projectBoost: 1.3,
+  inSession: { words: 0.15, meaning: 0.15, meaningFloor: 0.4, nearest: 10, minShare: 0.4, most: 15 },
 }
 
 // For a question about the past. Its answer is something Claude said; a prompt that sounds like the question

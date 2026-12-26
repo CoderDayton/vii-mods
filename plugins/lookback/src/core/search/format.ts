@@ -1,3 +1,4 @@
+import { stemAt, stemOf } from '../text/terms'
 import type { HitEntry, SessionHit } from './group'
 
 export type FormatOptions = {
@@ -9,8 +10,10 @@ export type FormatOptions = {
 
 const ENTRY_WIDTH = 260
 const CONTEXT_WIDTH = 160
-const REPLY_WIDTH = 100
-// An `asked` line that holds no word of the question only says which turn this is.
+const ASKED_WIDTH = 120
+const REPLY_WIDTH = 80
+// An `asked` line that holds no word of the question only says which turn this is. A session with a title has
+// that said in its heading, and goes without.
 const BARE_ASKED_WIDTH = 80
 const MAX_OCCURRENCES = 400
 const LABEL_WIDTH = 9
@@ -22,9 +25,9 @@ const FOOT_CHARS = 60
 export const densest = (lower: string, terms: readonly string[], span: number): { from: number; to: number } | null => {
   const hits: { at: number; end: number; term: number }[] = []
   terms.forEach((t, term) => {
-    const word = t.toLowerCase()
+    const word = stemOf(t)
     if (word === '') return
-    for (let at = lower.indexOf(word); at >= 0 && hits.length < MAX_OCCURRENCES; at = lower.indexOf(word, at + word.length)) hits.push({ at, end: at + word.length, term })
+    for (let at = stemAt(lower, word); at >= 0 && hits.length < MAX_OCCURRENCES; at = stemAt(lower, word, at + word.length)) hits.push({ at, end: at + word.length, term })
   })
   if (hits.length === 0) return null
   hits.sort((a, b) => a.at - b.at)
@@ -64,7 +67,7 @@ export const snippetOf = (text: string, terms: readonly string[], width: number)
 
 const holdsAny = (text: string, terms: readonly string[]): boolean => {
   const lower = text.toLowerCase()
-  return terms.some(t => t !== '' && lower.includes(t.toLowerCase()))
+  return terms.some(t => t !== '' && stemAt(lower, stemOf(t)) >= 0)
 }
 
 export const folderOf = (project: string): string => project.split('/').filter(Boolean).pop() ?? '-'
@@ -84,14 +87,16 @@ export const dateOf = (ts: number): string => {
 export const SHORT_ID = 8
 
 export const OWN_MARK = 'this session, earlier'
+export const BEST_MARK = 'best match'
 
-export const headOf = (hit: { ts: number; project: string; session: string; parent?: string; title?: string; own?: true }): string =>
+export const headOf = (hit: { ts: number; project: string; session: string; parent?: string; title?: string; own?: true; best?: true }): string =>
   [
     dateOf(hit.ts),
     folderOf(hit.project),
     hit.session.slice(0, SHORT_ID),
     ...(hit.parent === undefined ? [] : [`sub-agent of ${hit.parent.slice(0, SHORT_ID)}`]),
     ...(hit.own === true ? [OWN_MARK] : []),
+    ...(hit.best === true ? [BEST_MARK] : []),
     ...(hit.title === undefined ? [] : [hit.title]),
   ].join('  ')
 
@@ -143,7 +148,7 @@ const render = (hit: SessionHit, terms: readonly string[]): string => {
     .flatMap(([, entries]) => {
       const first = entries[0]
       return [
-        ...around('asked', first?.asked, CONTEXT_WIDTH, BARE_ASKED_WIDTH),
+        ...around('asked', first?.asked, ASKED_WIDTH, hit.title === undefined ? BARE_ASKED_WIDTH : null),
         ...entries.flatMap(shownEntry),
         ...around('ended', first?.ended, CONTEXT_WIDTH, null),
         ...around('reply', first?.reply, REPLY_WIDTH, null),

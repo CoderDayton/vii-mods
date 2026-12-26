@@ -4,6 +4,8 @@ import { dateOf, folderOf, headOf as hitHeadOf, snippetOf, textInLine } from './
 export type SessionFormatOptions = {
   // How many entries of the session come before the ones given.
   offset: number
+  // The place of the last entry there is to read, when it is not the session's last.
+  last?: number
   maxChars: number
   entryChars: number
 }
@@ -30,7 +32,7 @@ const lineOf = (e: StoredEntry, width: number): string => {
 
 // A session as a transcript: one line for each entry, oldest first, times in UTC. When entries are left out,
 // by the caller or to fit `maxChars`, the last line names the offset that continues from the last one shown.
-export const formatSession = (summary: SessionSummary, entries: readonly StoredEntry[], options: SessionFormatOptions): string => {
+export const formatSession = (summary: SessionSummary, entries: readonly (StoredEntry & { place?: number })[], options: SessionFormatOptions): string => {
   const head = headOf(summary)
   const reserve = 80
   const kept: string[] = []
@@ -41,28 +43,34 @@ export const formatSession = (summary: SessionSummary, entries: readonly StoredE
     kept.push(line)
     used += line.length + 1
   }
-  if (kept.length === 0 && options.offset > 0) return [head, `${ELLIPSIS} no entries past ${summary.entries}`].join('\n')
-  const end = options.offset + kept.length
-  const whole = options.offset === 0 && end >= summary.entries
-  const foot = whole ? [] : [`${ELLIPSIS} entries ${options.offset + 1} to ${end} of ${summary.entries}${end < summary.entries ? `; go on with offset ${end}` : ''}`]
+  const last = options.last ?? summary.entries
+  if (kept.length === 0 && options.offset > 0) return [head, `${ELLIPSIS} no entries past ${last}`].join('\n')
+  const end = entries[kept.length - 1]?.place ?? options.offset + kept.length
+  const whole = options.offset === 0 && end >= last
+  const foot = whole ? [] : [`${ELLIPSIS} entries ${options.offset + 1} to ${end} of ${summary.entries}${end < last ? `; go on with offset ${end}` : ''}`]
   return [head, ...kept, ...foot].join('\n')
 }
 
+// How many of the best matches are shown at full width, and the width of the ones after them.
+const WIDE_MATCHES = 5
+const NARROW_CHARS = 200
+
 // The entries of a session that match a question, given best first: the best that fit are shown in the order of
 // the session, each with its place and cut around where the question's words gather.
-export const formatMatches = (summary: SessionSummary, matches: readonly (StoredEntry & { place: number })[], terms: readonly string[], options: Omit<SessionFormatOptions, 'offset'>): string => {
-  const head = `${headOf(summary)}  ${matches.length} ${matches.length === 1 ? 'match' : 'matches'} for: ${terms.join(' ')}`
+export const formatMatches = (summary: SessionSummary, matches: readonly (StoredEntry & { place: number })[], terms: readonly string[], options: Omit<SessionFormatOptions, 'offset' | 'last'> & { weaker?: number }): string => {
+  const head = headOf(summary)
   if (matches.length === 0) return `${head}\nNo entry here holds those words. Read the session without a query, or search again.`
-  const reserve = 100
+  const reserve = 140
   const kept: { place: number; line: string }[] = []
   let used = head.length
-  for (const m of matches) {
-    const line = `#${m.place} ${timeOf(m.ts)} ${m.kind.padEnd(9)} ${snippetOf(textInLine(m.kind, m.text), terms, options.entryChars)}`
+  for (const [i, m] of matches.entries()) {
+    const width = i < WIDE_MATCHES ? options.entryChars : Math.min(NARROW_CHARS, options.entryChars)
+    const line = `#${m.place} ${timeOf(m.ts)} ${m.kind.padEnd(9)} ${snippetOf(textInLine(m.kind, m.text), terms, width)}`
     if (used + line.length + 1 > options.maxChars - reserve && kept.length > 0) break
     kept.push({ place: m.place, line })
     used += line.length + 1
   }
-  const left = matches.length - kept.length
+  const left = matches.length - kept.length + (options.weaker ?? 0)
   const foot = left === 0 ? [] : [`${ELLIPSIS} ${left} weaker ${left === 1 ? 'match' : 'matches'} left out; \`kind\` narrows them, \`offset\` without a query reads around a place`]
   return [head, ...kept.sort((a, b) => a.place - b.place).map(k => k.line), ...foot].join('\n')
 }

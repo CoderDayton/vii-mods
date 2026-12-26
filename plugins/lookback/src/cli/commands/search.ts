@@ -6,12 +6,10 @@ import { searchPast } from '../../runtime/search'
 import { integer, kindsOf, sinceOf, textOf } from '../args'
 import { EXIT, UsageError } from '../io'
 import type { ExitCode, Io } from '../io'
-import { embedderFor, openForReading, refreshFor } from '../open'
+import { embedderFor, openForReading, QUERY_EMBED_TIMEOUT_MS, refreshFor } from '../open'
 
 const MAX_LIMIT = 50
 const MAX_OFFSET = 500
-// A search waits this long for the embedding server, then falls back to words.
-const QUERY_EMBED_TIMEOUT_MS = 4000
 const OUTPUT_CHARS = 6000
 
 const OPTIONS = {
