@@ -36,7 +36,7 @@ const env = () => ({
 // Another process that holds the index for writing, as a running `lookback index` does.
 const holdIndex = async (path: string): Promise<{ release: () => void }> => {
   const storeModule = join(import.meta.dir, '../../src/runtime/store/store')
-  const script = `const { Store } = await import(${JSON.stringify(storeModule)}); Store.open(process.env.HELD_DB); console.log('ready'); await new Promise(() => {})`
+  const script = `const { Store } = await import(${JSON.stringify(storeModule)}); const held = Store.open(process.env.HELD_DB); console.log('ready'); setInterval(() => held, 60_000)`
   const child = Bun.spawn(['bun', '-e', script], { env: { ...process.env, HELD_DB: path }, stdout: 'pipe', stderr: 'inherit' })
   const reader = child.stdout.getReader()
   const first = await reader.read()
